@@ -11,6 +11,12 @@ const BACKING_GAIN = 0.32;
 const VIOLIN_URL = "/audio/canon/violin.mp3";
 /** master를 거친 바이올린 한 음의 크기 */
 const VIOLIN_GAIN = 2.2;
+/** 틀린 키를 쳤을 때. 그 키의 음과 살짝 어긋난 음을 짧게 겹쳐 거슬리게 만든다. 반음 단위와 크기 */
+const SOUR = [
+  { shift: -0.35, gain: 0.7 },
+  { shift: 0.75, gain: 0.45 },
+];
+const SOUR_LENGTH = 0.28;
 /** 음을 끄는 동안 주는 비브라토. 초당 떨림 수와 깊이(음높이 비율) */
 const VIBRATO = { rate: 5.5, depth: 0.004, delay: 0.25 };
 
@@ -140,7 +146,21 @@ export class ViolinSynth {
     this.tapped = this.note(violin, pitch, t, duration);
   }
 
-  /** 활이 긁히는 실수음 */
+  /** 다른 키를 쳤을 때의 삑사리. 친 음이 들리되 음정이 어긋난다 */
+  async sour(pitch: string) {
+    const { ctx } = this.ensure();
+    const token = ++this.tapToken;
+    const [{ violin }] = await Promise.all([this.load(), ctx.state === "running" ? null : ctx.resume()]);
+    if (token !== this.tapToken) return;
+    const t = ctx.currentTime;
+    this.tapped?.gain.cancelScheduledValues(t);
+    this.tapped?.gain.setTargetAtTime(0, t, 0.012);
+    const voices = SOUR.map((v) => this.note(violin, pitch, t, SOUR_LENGTH, v));
+    this.tapped = voices[0];
+    // 다음 음을 치면 어긋난 쪽도 끊겨야 해서 스스로 짧게 끝나게 둔다
+  }
+
+  /** 활이 긁히는 실수음. 놓친 음이나 박자 밖 입력에 낸다. 자주 들릴 수 있어 짧고 작게 */
   async squeak() {
     const { ctx, master } = this.ensure();
     await ctx.resume();
@@ -148,14 +168,18 @@ export class ViolinSynth {
     const osc = ctx.createOscillator();
     osc.type = "sawtooth";
     osc.frequency.setValueAtTime(900, t);
-    osc.frequency.linearRampToValueAtTime(1350, t + 0.08);
-    osc.frequency.linearRampToValueAtTime(700, t + 0.32);
+    osc.frequency.linearRampToValueAtTime(1300, t + 0.06);
+    osc.frequency.linearRampToValueAtTime(800, t + 0.22);
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 3000;
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.35, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
-    osc.connect(g).connect(master);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.25, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    osc.connect(filter).connect(g).connect(master);
     osc.start(t);
-    osc.stop(t + 0.36);
+    osc.stop(t + 0.26);
   }
 
   private pluck({ pitch, duration, gain, type }: Backing, at: number) {
@@ -175,9 +199,11 @@ export class ViolinSynth {
   }
 
   /** 바이올린 녹음에서 음 하나를 at부터 duration초 동안 낸다 */
-  private note(violin: AudioBuffer, pitch: string, at: number, duration: number) {
+  private note(violin: AudioBuffer, pitch: string, at: number, duration: number, { shift = 0, gain: level = 1 } = {}) {
     const { ctx, master } = this.ensure();
-    const { offset, rate } = sampleOf(pitch);
+    const sample = sampleOf(pitch);
+    const { offset } = sample;
+    const rate = sample.rate * 2 ** (shift / 12);
     const end = at + duration + RELEASE * 5;
     const source = ctx.createBufferSource();
     source.buffer = violin;
@@ -190,7 +216,7 @@ export class ViolinSynth {
     vibrato.connect(depth).connect(source.playbackRate);
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, at);
-    gain.gain.linearRampToValueAtTime(VIOLIN_GAIN, at + 0.008); // 치는 순간이 또렷해야 박자가 느껴진다
+    gain.gain.linearRampToValueAtTime(VIOLIN_GAIN * level, at + 0.008); // 치는 순간이 또렷해야 박자가 느껴진다
     // 음 길이가 다 될 때까지 같은 크기로 끌고 그 뒤에 줄인다. 일찍 줄이면 다음 음까지 빈틈이 생긴다
     gain.gain.setTargetAtTime(0, at + duration, RELEASE);
     source.connect(gain).connect(master);
