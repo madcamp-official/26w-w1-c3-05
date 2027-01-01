@@ -37,13 +37,12 @@ def db(database):
 
 def make_record(user_id, **changes):
     data = dict(
-        user_id=user_id, play_id=uuid4(), chart_id="canon-normal-v1",
-        instrument="violin", difficulty="normal", score=81000, max_combo=7,
+        user_id=user_id, play_id=uuid4(), chart_id="test-normal-v1",
+        instrument="violin", difficulty="normal", score=810, max_combo=7,
         perfect_count=6, great_count=2, good_count=1, wrong_count=1,
-        miss_count=0, extra_hits=2, remaining_gauge=69, is_cleared=True,
+        miss_count=0, remaining_gauge=76, is_cleared=True,
         progress=100.0,
-        judgments=["PERFECT"] * 5 + ["GREAT", "GOOD", "WRONG", "EXTRA",
-                                     "EXTRA", "PERFECT", "GREAT"],
+        judgments=["PERFECT"] * 5 + ["GREAT", "GOOD", "WRONG", "PERFECT", "GREAT"],
         best_snapshot={"is_new_best": True, "is_new_instrument_best": True,
                        "previous_best_score": None, "previous_instrument_best_score": None},
     )
@@ -78,13 +77,15 @@ def test_roundtrip_and_rename(db):
     db.commit()
     assert user.records == [record]
     assert record.user.nickname == "단원"
-    assert record.accuracy == Decimal("81.000")
-    assert record.judgments.count("EXTRA") == record.extra_hits == 2
+    assert record.accuracy == Decimal("81.00")
+    assert len(record.judgments) == 10
     assert record.best_snapshot["is_new_best"]
     assert record.played_at.utcoffset().total_seconds() == 0
-    record.score = 97405
+    record.score = 910
+    record.perfect_count += 1
+    record.judgments = [*record.judgments, "PERFECT"]
     db.commit()
-    assert record.accuracy == Decimal("97.405")
+    assert record.accuracy == Decimal("82.73")
 
 
 def test_user_scoped_play_id(db):
@@ -120,7 +121,7 @@ def test_game_over(db):
 
 @pytest.mark.parametrize("invalid", [
     {"difficulty": "unknown"}, {"instrument": "drum"}, {"score": -1},
-    {"score": 100001}, {"extra_hits": -1}, {"remaining_gauge": 0},
+    {"score": 100001}, {"score": 811}, {"remaining_gauge": 0},
     {"remaining_gauge": 101}, {"is_cleared": False}, {"progress": None},
     {"max_combo": 11}, {"miss_count": -1},
 ])
@@ -128,3 +129,35 @@ def test_reject_invalid_record(db, invalid):
     db.add(make_record(add_user(db).id, **invalid))
     with pytest.raises(IntegrityError):
         db.flush()
+
+
+def test_migrate_existing_record(database):
+    import json
+
+    engine, config = database
+    command.downgrade(config, "0001")
+    with Session(engine) as session:
+        user_id = add_user(session).id
+        session.commit()
+    with engine.begin() as conn:
+        conn.exec_driver_sql("""
+            INSERT INTO play_records (
+                id, user_id, play_id, chart_id, instrument, difficulty, score,
+                max_combo, perfect_count, great_count, good_count, wrong_count,
+                miss_count, extra_hits, remaining_gauge, is_cleared, progress,
+                played_at, judgments, best_snapshot
+            ) VALUES (?, ?, ?, 'legacy', 'violin', 'easy', 76667,
+                      3, 1, 1, 1, 0, 0, 1, 73, 1, 100, CURRENT_TIMESTAMP, ?, '{}')
+        """, (uuid4().hex, user_id.hex, uuid4().hex,
+              json.dumps(["GOOD", "EXTRA", "GREAT", "PERFECT"])))
+    command.upgrade(config, "head")
+    assert "extra_hits" not in {c["name"] for c in inspect(engine).get_columns("play_records")}
+    with Session(engine) as session:
+        record = session.scalars(select(PlayRecord)).one()
+        assert record.user_id == user_id
+        assert record.judgments == ["GOOD", "GREAT", "PERFECT"]
+        assert record.score == 230
+        assert record.accuracy == Decimal("76.67")
+    command.downgrade(config, "0001")
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("SELECT score, extra_hits FROM play_records").one() == (76667, 0)

@@ -24,13 +24,9 @@ class Judgment(StrEnum):
     MISS = "MISS"
 
 
-class JudgmentEvent(StrEnum):
-    PERFECT = "PERFECT"
-    GREAT = "GREAT"
-    GOOD = "GOOD"
-    WRONG = "WRONG"
-    MISS = "MISS"
-    EXTRA = "EXTRA"
+class Mode(StrEnum):
+    PRACTICE = "PRACTICE"
+    LIVE = "LIVE"
 
 
 class GameResult(StrEnum):
@@ -44,3 +40,4 @@ class Grade(StrEnum):
     B = "B"
     C = "C"
     D = "D"
+    F = "F"
