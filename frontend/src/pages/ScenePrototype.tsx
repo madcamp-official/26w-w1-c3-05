@@ -194,8 +194,9 @@ export function ScenePrototype() {
           <span>Johann Pachelbel</span>
           <span className="progress">{game.progress}%</span>
         </header>
+        {game.failed && <p role="alert">음원을 불러오지 못했어요. 새로고침해 주세요.</p>}
         <div className="stage">
-          <ScoreSheet time={time} markOf={game.markOf} hints={hints} />
+          <ScoreSheet chart={game.chart} time={time} markOf={game.markOf} hints={hints} />
           {status === "paused" && (
             <div className="overlay">
               <h2>일시정지</h2>
@@ -249,7 +250,7 @@ export function ScenePrototype() {
               {status === "listening" ? "듣기 멈추기" : "악보 들어보기"}
             </button>
             <label>
-              판정
+              난이도
               <select
                 value={game.level}
                 onChange={(e) => {
@@ -281,7 +282,7 @@ export function ScenePrototype() {
         <p className="judgment" aria-live="polite">
           {/* 박을 세는 숫자는 악보를 가리지 않게 판정과 같은 자리에 띄운다 */}
           {game.countdown !== null && (
-            <b key={game.countdown} className="countdown">
+            <b key={`count-${game.countdown}`} className="countdown">
               {game.countdown}
             </b>
           )}

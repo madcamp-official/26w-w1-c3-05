@@ -1,6 +1,6 @@
 import { type Object3D, PerspectiveCamera, Quaternion, Vector3 } from "three";
 import { beforeAll, describe, expect, it } from "vitest";
-import { BPM, chart } from "../score/canonInC";
+import { BPM, CHARTS } from "../score/canon";
 import { MY_EYE, OTHER_SEATS, STAGE, type Seat, violinSeats } from "./layout";
 import { StandInPlayer } from "./rig/StandInPlayer";
 import { ViolinPlayer } from "./rig/ViolinPlayer";
@@ -16,7 +16,7 @@ beforeAll(async () => {
 });
 
 function play(seat: Seat, gauge: number) {
-  const player = seat.role === "violin" ? new ViolinPlayer(source[seat.look.body], chart, seat.phase, seat.look) : new StandInPlayer(source[seat.look.body], seat.role, seat.phase, seat.look);
+  const player = seat.role === "violin" ? new ViolinPlayer(source[seat.look.body], CHARTS.hard, seat.phase, seat.look) : new StandInPlayer(source[seat.look.body], seat.role, seat.phase, seat.look);
   player.object.position.set(...seat.position);
   player.object.rotation.y = (seat.yaw * Math.PI) / 180;
   const reach = { L: 0, R: 0 };
