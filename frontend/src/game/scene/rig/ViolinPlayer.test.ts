@@ -106,7 +106,7 @@ describe("내 바이올린", () => {
   const mine = () => new ViolinPlayer(source[MY_LOOK.body], [], 0, MY_LOOK, { self: true, hold: MY_HOLD });
   const press = (player: ViolinPlayer, i: number, seconds = 0.5) => {
     for (let t = 0; t < seconds; t += 1 / 60) {
-      player.update(input({ clock: t, manual: { fingering: KEY_NOTES[i].fingering, at: 0, releasedAt: null } }));
+      player.update(input({ clock: t, manual: { fingering: KEY_NOTES[i].fingering, at: 0, duration: 10 } }));
     }
   };
   const tips = (player: ViolinPlayer) =>
@@ -134,15 +134,45 @@ describe("내 바이올린", () => {
     }
   });
 
-  it("길게 눌러도 활이 범위를 벗어나지 않고, 떼면 활이 줄에서 뜬다", () => {
+  it("한 번 치면 활이 곧바로 움직이고, 음 길이가 끝나면 줄에서 뜬다", () => {
     const player = mine();
     const bow = () => player.object.children[2].getWorldPosition(new Vector3());
-    press(player, 1, 6);
-    expect(player.reachError.R).toBeLessThan(0.005);
-    const on = bow();
-    const note = { fingering: KEY_NOTES[1].fingering, at: 0, releasedAt: 6 };
-    for (let t = 6; t < 7; t += 1 / 60) player.update(input({ clock: t, manual: note }));
-    expect(bow().y - on.y).toBeGreaterThan(0.01);
+    const run = (from: number, to: number, manual: PlayerInput["manual"]) => {
+      for (let t = from; t < to; t += 1 / 60) player.update(input({ clock: t, manual }));
+      return bow();
+    };
+    const idle = run(0, 1, null);
+    const note = { fingering: KEY_NOTES[1].fingering, at: 1, duration: 0.5 };
+    const early = run(1, 1.1, note);
+    expect(early.distanceTo(idle)).toBeGreaterThan(0.03); // 0.1초 안에 눈에 띄게 움직인다
+    const on = run(1.1, 1.45, note);
+    expect(run(1.45, 2.4, note).y - on.y).toBeGreaterThan(0.01);
+  });
+
+  it("음이 끝나도 다음 음까지 손가락을 짚고 있다", () => {
+    const player = mine();
+    const note = { fingering: KEY_NOTES[2].fingering, at: 0, duration: 0.3 };
+    for (let t = 0; t < 2; t += 1 / 60) player.update(input({ clock: t, manual: note }));
+    const pressed = tips(player);
+    const rest = mine();
+    for (let t = 0; t < 2; t += 1 / 60) rest.update(input({ clock: t }));
+    expect(pressed[1].distanceTo(tips(rest)[1])).toBeGreaterThan(0.01);
+  });
+
+  it("빠르게 연달아 쳐도 활과 손이 악기에서 벗어나지 않는다", () => {
+    const player = mine();
+    const gap = 0.12; // 어려움의 16분음표보다 빠른 간격
+    let manual: PlayerInput["manual"] = null;
+    let worst = 0;
+    for (let t = 0, n = -1; t < 6; t += 1 / 60) {
+      if (Math.floor(t / gap) !== n) {
+        n = Math.floor(t / gap);
+        manual = { fingering: KEY_NOTES[(n * 3) % 7].fingering, at: t, duration: 0.2 };
+      }
+      player.update(input({ clock: t, manual }));
+      worst = Math.max(worst, player.reachError.L, player.reachError.R);
+    }
+    expect(worst).toBeLessThan(0.005);
   });
 
   it("1인칭에서는 팔만 남고, 다른 시점으로 가면 온몸이 돌아온다", () => {

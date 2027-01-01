@@ -198,6 +198,15 @@ export class MusicianRig {
     });
   }
 
+  /** 엄지 마디마다 지나갈 점을 정해서 넥처럼 둥근 것을 감싸게 한다. */
+  pointThumb(side: Side, points: [Vector3, Vector3, Vector3]) {
+    points.forEach((point, i) => {
+      const b = this.bone(`Thumb${i + 1}${side}`);
+      const now = new Vector3(0, 1, 0).applyQuaternion(b.getWorldQuaternion(new Quaternion()));
+      rotateWorld(b, new Quaternion().setFromUnitVectors(now, point.clone().sub(worldPos(b)).normalize()));
+    });
+  }
+
   private localUp(b: Bone) {
     // 부모 뼈대의 배율이 100이라 월드 1m가 로컬 0.01이다
     const parent = b.parent!;

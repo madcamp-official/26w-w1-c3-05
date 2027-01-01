@@ -17,4 +17,7 @@ export const KEY_NOTES: KeyNote[] = [
   { key: "L", name: "시", pitch: "C#5", fingering: { string: 2, finger: 2 } },
 ];
 
+/** 악보 없이 자유롭게 칠 때의 음 길이(초). 실전에서는 음표의 duration을 쓴다 */
+export const FREE_DURATION = 0.5;
+
 export const keyNoteOf = (key: string) => KEY_NOTES.find((n) => n.key === key.toUpperCase()) ?? null;

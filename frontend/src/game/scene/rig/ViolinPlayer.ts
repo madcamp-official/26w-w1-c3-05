@@ -20,9 +20,6 @@ const FINGER_AT = [0.035, 0.064, 0.088, 0.114];
 /** 손가락 두께를 감안해 끝 관절이 머무는 높이 */
 const FINGERBOARD_TOUCH = VIOLIN.stringHeight + 0.006;
 
-/** 짧게 눌러도 활이 움직이는 게 보이도록 하는 최소 시간(초) */
-const MIN_STROKE = 0.16;
-
 type Hold = typeof HOLD;
 /** self는 사용자 자신의 몸이다. 악보가 아니라 키 입력으로만 연주하고, 머리는 카메라가 대신한다. */
 export type ViolinOptions = { self?: boolean; hold?: Hold };
@@ -47,6 +44,8 @@ export class ViolinPlayer {
   private readonly gaze: GazeControl;
   private manualSide = 1;
   private lastManual = -1;
+  private bowFrom = 0;
+  private bowTo = 0;
   private lift = 0;
   private readonly self: boolean;
   private readonly hold: Hold;
@@ -69,8 +68,10 @@ export class ViolinPlayer {
     const stroke = this.self || input.songTime === null ? null : strokeAt(this.strokes, input.songTime);
     const manual = this.self ? soundingNote(input) : null;
     const note: Fingering | null = stroke ? fingeringOf(stroke.note.pitch) : (manual?.fingering ?? null);
+    // 내 왼손은 음이 끝나도 다음 음을 칠 때까지 짚은 모양을 유지한다
+    const fingered = note ?? (this.self && mood !== "over" ? (input.manual?.fingering ?? null) : null);
     // 내 활은 소리를 내지 않을 때 줄에서 살짝 들어 둔다
-    this.lift = damp(this.lift, this.self && !manual ? 1 : 0, 16, dt);
+    this.lift = damp(this.lift, this.self && !manual ? 1 : 0, manual ? 60 : 10, dt);
 
     this.play = damp(this.play, mood === "over" ? 0 : 1, 2.2, dt);
     this.energy = damp(this.energy, mood === "immersed" ? 1 : mood === "calm" ? 0.55 : 0.3, 1.5, dt);
@@ -83,7 +84,7 @@ export class ViolinPlayer {
     else this.rig.sit();
     this.rig.root.updateWorldMatrix(true, true);
 
-    this.updateBowing(input, stroke, manual, note);
+    this.updateBowing(input, stroke, manual, fingered);
     const frame = this.placeViolin();
     this.poseLeftHand(frame, input, stroke, manual);
     this.poseRightHand(frame);
@@ -104,17 +105,17 @@ export class ViolinPlayer {
     } else if (manual) {
       if (manual.at !== this.lastManual) {
         this.lastManual = manual.at;
-        // 음마다 활 방향을 바꾸되, 남은 활이 짧으면 긴 쪽으로 간다
+        const length = MathUtils.clamp(0.14 + manual.duration * 0.24, 0.14, BOW_MAX - BOW_MIN);
+        // 음마다 활 방향을 바꾸되, 남은 활이 짧으면 반대로 긋는다
         this.manualSide *= -1;
         const room = this.manualSide > 0 ? BOW_MAX - this.bowAt : this.bowAt - BOW_MIN;
-        if (room < 0.12) this.manualSide *= -1;
+        if (room < length * 0.7) this.manualSide *= -1;
+        this.bowFrom = this.bowAt;
+        this.bowTo = MathUtils.clamp(this.bowAt + this.manualSide * length, BOW_MIN, BOW_MAX);
       }
-      this.bowAt += this.manualSide * 0.5 * input.dt;
-      // 길게 누르면 끝에서 방향을 바꿔 이어 간다
-      if (this.bowAt > BOW_MAX || this.bowAt < BOW_MIN) {
-        this.bowAt = MathUtils.clamp(this.bowAt, BOW_MIN, BOW_MAX);
-        this.manualSide *= -1;
-      }
+      // 치는 순간 빠르게 긋고 끝으로 갈수록 느려져야 "딱" 맞은 느낌이 난다
+      const t = MathUtils.clamp((input.clock - manual.at) / manual.duration, 0, 1);
+      this.bowAt = MathUtils.lerp(this.bowFrom, this.bowTo, 1 - (1 - t) ** 2.2);
     }
     if (note) {
       this.stringAngle = damp(this.stringAngle, (note.string - 1.5) * deg(9), 14, input.dt);
@@ -124,7 +125,7 @@ export class ViolinPlayer {
     this.press = this.press.map((v, i) => {
       const finger = i + 1;
       const target = !note || note.finger === 0 ? 0 : finger === note.finger ? 1 : finger < note.finger ? 0.75 : 0;
-      return damp(v, target, 26, input.dt);
+      return damp(v, target, this.self ? 45 : 26, input.dt); // 내 손은 키를 친 즉시 반응해야 한다
     });
   }
 
@@ -154,17 +155,22 @@ export class ViolinPlayer {
   private poseLeftHand(frame: ReturnType<ViolinPlayer["placeViolin"]>, input: PlayerInput, stroke: BowStroke | null, manual: ManualNote | null) {
     const { along, up, left, at, chestQ } = frame;
     // 긴 음에서만 비브라토를 건다
-    const held = stroke ? input.songTime! - stroke.start : manual ? input.clock - manual.at - 0.25 : 0;
-    const long = stroke ? stroke.note.duration > 0.7 : held > 0;
-    const vibrato = long ? smoothstep((held - 0.15) / 0.3) * Math.sin(input.clock * 34) * this.play : 0;
+    const held = stroke ? input.songTime! - stroke.start : manual ? input.clock - manual.at : 0;
+    const length = stroke?.note.duration ?? manual?.duration ?? 0;
+    const vibrato = length > 0.7 ? smoothstep((held - 0.15) / 0.3) * Math.sin(input.clock * 34) * this.play : 0;
     const cross = (this.fingerString - 1.5) * 0.004;
 
-    const fingers = up.clone().multiplyScalar(0.94).addScaledVector(left, 0.16).addScaledVector(along, -0.14).normalize();
-    const palm = left.clone().addScaledVector(along, -0.35 + vibrato * 0.05).normalize();
+    // 내 악기는 세워 들어서, 손등을 스크롤 쪽으로 눕혀야 팔뚝과 손이 곧게 이어진다
+    const fingers = this.self
+      ? up.clone().multiplyScalar(0.7).addScaledVector(along, 0.55).addScaledVector(left, 0.1).normalize()
+      : up.clone().multiplyScalar(0.94).addScaledVector(left, 0.16).addScaledVector(along, -0.14).normalize();
+    const palm = left.clone().addScaledVector(along, (this.self ? -0.1 : -0.35) + vibrato * 0.05).normalize();
     const wristQ = handBasis(fingers, palm);
     // 새끼손가락은 짧아서, 짚을 때 손 전체를 몸 쪽으로 당기고 줄 가까이 올린다
     const pinky = this.press[3];
-    const knuckle = at(-0.038 - cross + pinky * 0.014, 0.002 + pinky * 0.014, VIOLIN.nut - 0.03 - pinky * 0.02 + vibrato * 0.0025);
+    const knuckle = this.self
+      ? at(-0.034 - cross + pinky * 0.01, -0.002 + pinky * 0.008, VIOLIN.nut - 0.03 - pinky * 0.018 + vibrato * 0.0025)
+      : at(-0.038 - cross + pinky * 0.014, 0.002 + pinky * 0.014, VIOLIN.nut - 0.03 - pinky * 0.02 + vibrato * 0.0025);
     const wrist = knuckle.addScaledVector(fingers, -0.145);
 
     const pole = new Vector3(0.1, -1, -0.15).applyQuaternion(chestQ);
@@ -178,9 +184,14 @@ export class ViolinPlayer {
     FINGERS.forEach((name, i) => {
       const p = this.press[i];
       this.rig.curl("L", name, [0.55, 0.8, 0.55]);
-      const lift = (1 - p) * (0.022 + i * 0.002) * (this.self ? 1.6 : 1); // 내 손은 차이가 잘 보이게 더 크게 든다
+      const lift = (1 - p) * (0.022 + i * 0.002) * (this.self ? 1.3 : 1); // 내 손은 차이가 잘 보이게 더 크게 든다
       this.fingerError[i] = this.rig.touch("L", name, at(stringX - lift * 0.5, FINGERBOARD_TOUCH + lift, VIOLIN.nut - FINGER_AT[i]));
     });
+    if (this.self) {
+      // 엄지는 넥 밑을 지나 반대편에 대고, 검지와 함께 넥을 가볍게 잡는다
+      this.rig.pointThumb("L", [at(0.012, -0.03, VIOLIN.nut - 0.085), at(0.03, 0.004, VIOLIN.nut - 0.06), at(0.022, 0.05, VIOLIN.nut - 0.045)]);
+      return;
+    }
     const mix = (u: number, l: number, a: number) =>
       up.clone().multiplyScalar(u).addScaledVector(left, l).addScaledVector(along, a);
     this.rig.aimThumb("L", [mix(0.8, 0.55, 0.05), mix(0.95, 0.2, -0.1), mix(1, -0.1, -0.1)]);
@@ -240,12 +251,8 @@ export class ViolinPlayer {
   }
 }
 
-/** 지금 소리가 나고 있는 키. 뗀 뒤에도 최소 시간은 채운다. */
-function soundingNote({ manual, clock }: PlayerInput): ManualNote | null {
-  if (!manual) return null;
-  if (manual.releasedAt === null) return manual;
-  return clock < Math.max(manual.releasedAt, manual.at + MIN_STROKE) ? manual : null;
-}
+/** 친 음의 길이가 끝날 때까지는 소리가 이어지는 것으로 본다. */
+const soundingNote = ({ manual, clock }: PlayerInput) => (manual && clock < manual.at + manual.duration ? manual : null);
 
 function darken(o: Object3D, amount: number) {
   o.traverse((child) => {

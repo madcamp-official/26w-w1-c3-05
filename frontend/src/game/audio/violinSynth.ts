@@ -20,8 +20,8 @@ export class ViolinSynth {
   private origin: number | null = null;
   private timers: number[] = [];
   private session = 0;
-  private holdToken = 0;
-  private held: { osc: OscillatorNode; vib: OscillatorNode; gain: GainNode; at: number } | null = null;
+  private tapToken = 0;
+  private tapped: GainNode | null = null;
 
   private ensure() {
     if (!this.ctx) {
@@ -59,46 +59,32 @@ export class ViolinSynth {
     this.origin = null;
   }
 
-  /** 키를 누르는 동안 이어지는 음. 한 번에 한 음만 낸다. */
-  async hold(pitch: string) {
+  /** 키를 한 번 쳐서 내는 음. 길이는 악보가 정한다. 앞 음이 남아 있으면 끊고 바로 넘어간다. */
+  async tap(pitch: string, duration: number) {
     const { ctx, master } = this.ensure();
-    this.release();
-    const token = ++this.holdToken;
-    await ctx.resume();
-    if (token !== this.holdToken) return; // 소리를 준비하는 사이에 키를 뗀 경우
+    const token = ++this.tapToken;
+    if (ctx.state !== "running") await ctx.resume();
+    if (token !== this.tapToken) return;
     const t = ctx.currentTime;
+    this.tapped?.gain.cancelScheduledValues(t);
+    this.tapped?.gain.setTargetAtTime(0, t, 0.012);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(0.95, t + 0.012); // 치는 순간이 또렷해야 박자가 느껴진다
+    gain.gain.setTargetAtTime(0.55, t + 0.012, 0.07);
+    gain.gain.setTargetAtTime(0, t + duration * 0.8, duration * 0.1);
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(5200, t);
+    filter.frequency.setTargetAtTime(2800, t, 0.06);
     const osc = ctx.createOscillator();
     osc.type = "sawtooth";
     osc.frequency.value = pitchToHz(pitch);
-    const vib = ctx.createOscillator();
-    vib.frequency.value = 5.5;
-    const depth = ctx.createGain();
-    depth.gain.setValueAtTime(0, t + 0.25);
-    depth.gain.linearRampToValueAtTime(osc.frequency.value * 0.006, t + 0.6);
-    vib.connect(depth).connect(osc.frequency);
-    const filter = ctx.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.frequency.value = 3200;
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(0.75, t + 0.035);
     osc.connect(filter).connect(gain).connect(master);
     osc.start(t);
-    vib.start(t);
-    this.held = { osc, vib, gain, at: t };
-  }
-
-  release() {
-    this.holdToken++;
-    if (!this.held || !this.ctx) return;
-    const { osc, vib, gain, at } = this.held;
-    const t = Math.max(this.ctx.currentTime, at + 0.16);
-    gain.gain.cancelScheduledValues(Math.max(t, at + 0.035));
-    gain.gain.setValueAtTime(0.75, t);
-    gain.gain.linearRampToValueAtTime(0, t + 0.09);
-    osc.stop(t + 0.1);
-    vib.stop(t + 0.1);
-    this.held = null;
+    osc.stop(t + duration * 1.6);
+    this.tapped = gain;
   }
 
   /** 활이 긁히는 실수음 */

@@ -20,8 +20,8 @@ export type PlayerInput = {
   manual: ManualNote | null;
 };
 
-/** at과 releasedAt은 clock 기준. 누르고 있는 동안 releasedAt은 null */
-export type ManualNote = { fingering: Fingering; at: number; releasedAt: number | null };
+/** 키를 한 번 친 음. at은 누른 순간(clock 기준), duration은 악보가 정하는 길이다. 키를 떼는 시점은 쓰지 않는다 */
+export type ManualNote = { fingering: Fingering; at: number; duration: number };
 
 const deg = MathUtils.degToRad;
 const UP = new Vector3(0, 1, 0);

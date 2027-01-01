@@ -8,7 +8,7 @@ import { CONDUCTOR, MY_EYE, OTHER_SEATS, violinSeats } from "../game/scene/layou
 import { Hall } from "../game/scene/props/Hall";
 import { MOOD_LABEL, moodOf } from "../game/scene/rig/gaze";
 import { DEMO_LENGTH, canonDemo } from "../game/score/canonDemo";
-import { KEY_NOTES, keyNoteOf } from "../game/score/keys";
+import { FREE_DURATION, KEY_NOTES, keyNoteOf } from "../game/score/keys";
 import "./ScenePrototype.css";
 
 type Vec3 = [number, number, number];
@@ -23,6 +23,7 @@ const VIEWS: Record<View, { label: string; at: Vec3; to: Vec3; fov: number }> = 
 // 개발 중 특정 순간을 고정해서 볼 때 쓴다. 예: ?t=3.2&gauge=10&view=top&violins=8
 const query = new URLSearchParams(window.location.search);
 const frozenTime = query.has("t") ? Number(query.get("t")) : null;
+const cam = query.get("cam")?.split(",").map(Number);
 const initialView = (query.get("view") ?? "seat") as View;
 
 function Clock({ live, synth }: { live: RefObject<Live>; synth: ViolinSynth }) {
@@ -69,7 +70,7 @@ function CameraRig({ view }: { view: View }) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const controls = useThree((s) => s.controls) as unknown as { target: Vector3; update(): void } | null;
   useEffect(() => {
-    const { at, to, fov } = VIEWS[view];
+    const { at, to, fov } = cam ? { at: cam.slice(0, 3) as Vec3, to: cam.slice(3, 6) as Vec3, fov: cam[6] } : VIEWS[view];
     camera.position.set(...at);
     camera.fov = fov;
     camera.updateProjectionMatrix();
@@ -119,37 +120,17 @@ export function ScenePrototype() {
   }, [synth]);
 
   useEffect(() => {
-    const held: string[] = [];
-    const sound = () => {
-      const note = keyNoteOf(held[held.length - 1] ?? "");
-      setPressed(note?.key ?? null);
-      if (note) {
-        live.current.manual = { fingering: note.fingering, at: live.current.clock, releasedAt: null };
-        void synth.hold(note.pitch);
-      } else {
-        if (live.current.manual) live.current.manual.releasedAt ??= live.current.clock;
-        synth.release();
-      }
-    };
+    // 누른 순간만 쓴다. 떼는 시점은 화면의 키 표시를 끄는 데만 쓰고 소리와 동작에는 영향이 없다
     const down = (e: KeyboardEvent) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || live.current.gauge <= 0) return;
       const note = keyNoteOf(e.key);
-      if (!note || held.includes(note.key)) return;
-      held.push(note.key);
-      sound();
+      if (!note) return;
+      setPressed(note.key);
+      live.current.manual = { fingering: note.fingering, at: live.current.clock, duration: FREE_DURATION };
+      void synth.tap(note.pitch, FREE_DURATION);
     };
-    // 여러 키를 겹쳐 누르면 마지막 키를 연주하고, 떼면 아직 누르고 있는 키로 돌아간다
-    const up = (e: KeyboardEvent) => {
-      const i = held.indexOf(e.key.toUpperCase());
-      if (i < 0) return;
-      const wasLast = i === held.length - 1;
-      held.splice(i, 1);
-      if (wasLast) sound();
-    };
-    const blur = () => {
-      held.length = 0;
-      sound();
-    };
+    const up = (e: KeyboardEvent) => setPressed((now) => (now === e.key.toUpperCase() ? null : now));
+    const blur = () => setPressed(null);
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     window.addEventListener("blur", blur);
