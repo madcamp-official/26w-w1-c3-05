@@ -183,6 +183,40 @@ export class MusicianRig {
     return worldPos(tip).distanceTo(target);
   }
 
+  /**
+   * 손가락을 아치 모양으로 세워 끝을 target에 댄다. press는 끝마디가 향하는 방향, arch는 마디가 솟는 방향이다.
+   * touch와 달리 끝마디 각도를 정할 수 있어, 가까이서 봐도 손끝으로 누르는 모양이 나온다.
+   */
+  pressFinger(side: Side, finger: Finger, target: Vector3, press: Vector3, arch: Vector3) {
+    const [base, middle, last] = [2, 3, 4].map((i) => this.bone(`${finger}${i}${side}`));
+    const tip = this.fingertip(side, finger);
+    const length = (a: Object3D, b: Object3D) => worldPos(a).distanceTo(worldPos(b));
+    const dir = press.clone().normalize();
+    const joint = target.clone().addScaledVector(dir, -length(last, tip));
+    const limb: Limb = {
+      upper: base, lower: middle, upperLength: length(base, middle), lowerLength: length(middle, last), upperAxis: ["x", -1], lowerAxis: ["x", -1],
+    };
+    solveTwoBone(limb, joint, arch);
+    const hinge = X.clone().negate().applyQuaternion(middle.getWorldQuaternion(new Quaternion()));
+    setWorldQuat(last, hingeBasis(dir, hinge, "x", -1));
+    return worldPos(tip).distanceTo(target);
+  }
+
+  /** 손목에서 손가락 뿌리 관절까지의 벡터. 손목 기준 좌표라 손목 회전을 곱해서 쓴다. */
+  knuckleOffset(side: Side, finger: Finger) {
+    const wrist = this.bone(`Wrist${side}`);
+    const q = wrist.getWorldQuaternion(new Quaternion()).invert();
+    return worldPos(this.bone(`${finger}2${side}`)).sub(worldPos(wrist)).applyQuaternion(q);
+  }
+
+  /** 손가락을 가늘게 만든다. 길이는 그대로다. 원본은 멀리서 보는 용도라 지판 옆에 두면 너무 굵다. */
+  slimFingers(amount: number) {
+    this.root.traverse((o) => {
+      const mesh = o as SkinnedMesh;
+      if (mesh.isSkinnedMesh) mesh.geometry = slimmed(mesh, amount);
+    });
+  }
+
   fingertip(side: Side, finger: Finger) {
     const tip = this.bone(`${finger}4${side}`).children[0];
     if (!tip) throw new Error(`손가락 끝을 찾을 수 없음: ${finger}${side}`);
@@ -221,6 +255,47 @@ export class MusicianRig {
     if (Math.abs(x) > 0.7) return ["x", x > 0 ? 1 : -1];
     return ["z", new Vector3(0, 0, 1).applyQuaternion(q).x > 0 ? 1 : -1];
   }
+}
+
+/** 손가락 마디마다 단면의 중심을 기준으로 굵기만 줄인 형상 */
+function slimmed(mesh: SkinnedMesh, amount: number): BufferGeometry {
+  const { skinIndex, skinWeight, position } = mesh.geometry.attributes;
+  const { bones, boneInverses } = mesh.skeleton;
+  const isFinger = bones.map((b) => /^(Index|Middle|Ring|Pinky)[234]|^Thumb[23]/.test(b.name));
+  const toBone = boneInverses.map((inverse) => inverse.clone().multiply(mesh.bindMatrix));
+  const fromBone = toBone.map((matrix) => matrix.clone().invert());
+  const influences = (v: number) =>
+    [0, 1, 2, 3].map((k) => ({ bone: skinIndex.getComponent(v, k), weight: skinWeight.getComponent(v, k) })).filter((i) => i.weight > 0);
+
+  const centers = bones.map(() => ({ sum: new Vector3(), weight: 0 }));
+  const at = new Vector3();
+  for (let v = 0; v < position.count; v++) {
+    for (const { bone, weight } of influences(v)) {
+      if (!isFinger[bone]) continue;
+      centers[bone].sum.addScaledVector(at.fromBufferAttribute(position, v).applyMatrix4(toBone[bone]), weight);
+      centers[bone].weight += weight;
+    }
+  }
+  centers.forEach((c) => c.weight && c.sum.divideScalar(c.weight));
+
+  const g = mesh.geometry.clone();
+  const moved = new Vector3();
+  for (let v = 0; v < position.count; v++) {
+    const on = influences(v);
+    if (!on.some((i) => isFinger[i.bone])) continue;
+    moved.set(0, 0, 0);
+    for (const { bone, weight } of on) {
+      at.fromBufferAttribute(position, v);
+      if (isFinger[bone]) {
+        const { sum } = centers[bone];
+        at.applyMatrix4(toBone[bone]);
+        at.set(sum.x + (at.x - sum.x) * amount, at.y, sum.z + (at.z - sum.z) * amount).applyMatrix4(fromBone[bone]);
+      }
+      moved.addScaledVector(at, weight);
+    }
+    g.attributes.position.setXYZ(v, moved.x, moved.y, moved.z);
+  }
+  return g;
 }
 
 /** 팔과 손 뼈에 붙은 삼각형만 남긴 형상.  */
