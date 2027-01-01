@@ -35,6 +35,7 @@ npm run build
 | `src/game/judgment/` | 판정과 점수 계산. 화면이나 소리와 분리돼 있다 |
 | `src/game/usePerformance.ts` | 시작, 키 입력, 일시정지, 종료 흐름 |
 | `src/components/ScoreSheet.tsx` | VexFlow로 그리는 두 줄 악보와 판정선 |
+| `src/components/Hud.tsx` | 공연 중 상단 표시: 점수와 콤보, 인내심 게이지, 곡 진행률, 일시정지 |
 | `src/game/scene/rig/ViolinPlayer.ts` | 바이올린 연주 동작. 단원은 악보로, 나(`self`)는 키 입력으로 움직인다. 다른 악기는 이 파일처럼 하나씩 추가한다 |
 | `src/game/scene/rig/StandInPlayer.ts` | 배치용 임시 연주자(플루트, 피아노, 마림바, 팀파니, 지휘자). 악기별 클래스가 완성되면 하나씩 바꾼다 |
 | `src/game/scene/rig/posture.ts` | 상체 흔들림과 쳐다보기. 모든 연주자가 함께 쓴다 |

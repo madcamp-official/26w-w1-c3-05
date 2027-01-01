@@ -1,0 +1,121 @@
+.hud {
+  position: absolute;
+  inset: 16px 16px auto;
+  display: grid;
+  grid-template-columns: 1fr minmax(260px, 420px) 1fr;
+  align-items: start;
+  gap: 16px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  /* 상자 사이의 빈 곳은 아래 3D 화면이 받는다 */
+  pointer-events: none;
+}
+.hud-box {
+  display: grid;
+  gap: 6px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgb(24 11 12 / 0.86);
+  pointer-events: auto;
+}
+.hud-box header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.hud-box header b {
+  margin-left: auto;
+  font-size: 18px;
+}
+.hud-score {
+  justify-self: start;
+  min-width: 140px;
+  gap: 0;
+}
+.hud-score b {
+  font-size: 28px;
+  line-height: 1.2;
+}
+.hud-combo strong {
+  font-size: 16px;
+}
+.hud-progress {
+  justify-self: end;
+  width: min(200px, 100%);
+  box-sizing: border-box;
+}
+.hud-progress button {
+  min-height: 32px;
+  border: 1px solid #6d4a33;
+  border-radius: 6px;
+  background: #2b1615;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.hud-progress button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.hud-progress button:focus-visible {
+  outline: 2px solid #f0c36a;
+  outline-offset: 2px;
+}
+.hud-progress kbd {
+  margin-left: 4px;
+  font: 10px system-ui, sans-serif;
+  opacity: 0.7;
+}
+.hud-bar {
+  position: relative;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: rgb(255 255 255 / 0.14);
+}
+.hud-bar i {
+  display: block;
+  height: 100%;
+  background: #e3b258;
+}
+.hud-patience {
+  --mood: #7ee0a1;
+  border: 1px solid transparent;
+  transition: border-color 0.2s;
+}
+.hud-patience .hud-bar {
+  height: 14px;
+}
+/* 반응이 바뀌는 경계(20·40·60·80)를 눈금으로 보여준다 */
+.hud-patience .hud-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(20% - 1px), rgb(24 11 12 / 0.7) calc(20% - 1px) 20%);
+}
+.hud-patience .hud-bar i {
+  background: var(--mood);
+  transition:
+    width 0.2s ease-out,
+    background-color 0.2s;
+}
+.hud-mood {
+  color: var(--mood);
+  font-weight: 700;
+}
+.hud-patience[data-mood="suspicious"] {
+  --mood: #ffd76a;
+}
+.hud-patience[data-mood="annoyed"] {
+  --mood: #ff9f4a;
+}
+.hud-patience[data-mood="limit"],
+.hud-patience[data-mood="over"] {
+  --mood: #ff5c4d;
+  border-color: var(--mood);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-patience .hud-bar i {
+    transition: none;
+  }
+}
