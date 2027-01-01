@@ -72,7 +72,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             message = "요청 필수값 또는 데이터 형식을 확인해 주세요."
             location = errors[0].get("loc", ()) if errors else ()
             field = str(location[-1]) if len(location) > 1 else None
-            if errors and request.url.path.startswith("/api/records") and (
+            if errors and request.url.path.startswith(("/api/records", "/api/leaderboard")) and (
                 location[0:1] == ("query",) or errors[0]["type"] not in ("missing", "extra_forbidden")
             ):
                 field = str(location[1]) if len(location) > 1 else None
