@@ -1,0 +1,173 @@
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import type { Mark } from "../components/ScoreSheet";
+import type { ViolinSynth } from "./audio/violinSynth";
+import { Judge } from "./judgment/judge";
+import { type Difficulty, type Judgment, RULES, START_GAUGE } from "./judgment/rules";
+import type { Live } from "./scene/Ensemble";
+import { fingeringOf } from "./scene/rig/bowing";
+import { COUNT_IN, backing } from "./score/backing";
+import { BEAT, CHART_LENGTH, chart } from "./score/canonInC";
+import { FREE_DURATION, keyNoteOf } from "./score/keys";
+
+export type Status = "idle" | "listening" | "playing" | "paused" | "over" | "clear";
+
+export type Board = {
+  score: number;
+  combo: number;
+  maxCombo: number;
+  counts: Record<Judgment, number>;
+  /** 마지막 판정. id가 바뀔 때마다 다시 띄운다 */
+  last: { judgment: Judgment | "EXTRA"; id: number } | null;
+};
+
+const EMPTY: Board = { score: 0, combo: 0, maxCombo: 0, counts: { PERFECT: 0, GREAT: 0, GOOD: 0, WRONG: 0, MISS: 0 }, last: null };
+const WRONG_DURATION = 0.3;
+const INPUT_GRACE = 0.05;
+
+type Options = {
+  synth: ViolinSynth;
+  live: RefObject<Live>;
+  setGauge: (gauge: number) => void;
+};
+
+/** 공연 한 번의 흐름: 반주 시작, 키 입력 판정, 일시정지, 종료. */
+export function usePerformance({ synth, live, setGauge }: Options) {
+  const [status, setStatus] = useState<Status>("idle");
+  const [level, setLevel] = useState<Difficulty>("normal");
+  const [board, setBoard] = useState<Board>(EMPTY);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const [progress, setProgress] = useState(0);
+  const judge = useRef<Judge | null>(null);
+  const state = useRef(status);
+  const lastId = useRef(0);
+
+  const change = useCallback((next: Status) => {
+    state.current = next;
+    setStatus(next);
+    if (next !== "playing") setCountdown(null);
+  }, []);
+
+  const report = useCallback(
+    (last: Judgment | "EXTRA") => {
+      const j = judge.current!;
+      setBoard({ score: j.score, combo: j.combo, maxCombo: j.maxCombo, counts: { ...j.counts }, last: { judgment: last, id: ++lastId.current } });
+      live.current.gauge = j.gauge;
+      setGauge(j.gauge);
+    },
+    [live, setGauge],
+  );
+
+  const reset = useCallback(() => {
+    judge.current = null;
+    setBoard(EMPTY);
+    setProgress(0);
+    live.current.gauge = START_GAUGE;
+    live.current.manual = null;
+    setGauge(START_GAUGE);
+  }, [live, setGauge]);
+
+  const stop = useCallback(() => {
+    synth.stop();
+    reset();
+    change("idle");
+  }, [synth, reset, change]);
+
+  const start = useCallback(() => {
+    reset();
+    judge.current = new Judge(chart, RULES[level]);
+    change("playing");
+    void synth.accompany(backing, COUNT_IN * BEAT + 0.15);
+  }, [synth, level, reset, change]);
+
+  const listen = useCallback(() => {
+    reset();
+    change("listening");
+    void synth.start(chart, CHART_LENGTH, () => change("idle"));
+  }, [synth, reset, change]);
+
+  const pause = useCallback(() => {
+    if (state.current !== "playing") return;
+    synth.pause();
+    change("paused");
+  }, [synth, change]);
+
+  const resume = useCallback(() => {
+    if (state.current !== "paused") return;
+    synth.resume();
+    change("playing");
+  }, [synth, change]);
+
+  const over = useCallback(() => {
+    synth.stop();
+    void synth.squeak();
+    change("over");
+  }, [synth, change]);
+
+  // 지나간 음표를 MISS로 넘기고, 게임 오버와 곡 끝을 확인한다
+  useEffect(() => {
+    if (status !== "playing") return;
+    let frame = 0;
+    const tick = () => {
+      frame = requestAnimationFrame(tick);
+      const t = synth.heard;
+      const j = judge.current;
+      if (t === null || !j) return;
+      setCountdown(t < 0 ? Math.min(COUNT_IN, Math.ceil(-t / BEAT)) : null);
+      setProgress(Math.round(Math.min(1, Math.max(0, t / CHART_LENGTH)) * 100));
+      // 눌렀지만 아직 처리되지 않은 키가 MISS에 밀리지 않게 조금 기다린다
+      if (j.advance(t - INPUT_GRACE) > 0) report("MISS");
+      if (j.over) over();
+      else if (j.done && t >= CHART_LENGTH) change("clear");
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [status, synth, report, over, change]);
+
+  // 다른 창으로 가면 멈춰 둔다
+  useEffect(() => {
+    window.addEventListener("blur", pause);
+    return () => window.removeEventListener("blur", pause);
+  }, [pause]);
+
+  /** 연주 키를 한 번 쳤다. delay는 키를 누른 뒤 처리하기까지 흐른 시간(초) */
+  const press = useCallback(
+    (code: string, delay: number) => {
+      const key = keyNoteOf(code);
+      if (!key || state.current === "paused" || live.current.gauge <= 0) return;
+      const sound = (pitch: string, duration: number, fingering = fingeringOf(pitch)) => {
+        live.current.manual = { fingering, at: live.current.clock, duration };
+        void synth.tap(pitch, duration);
+      };
+      const heard = synth.heard;
+      const hit = state.current === "playing" && heard !== null ? judge.current?.press(key.key, heard - delay) : null;
+      // 연주 중이 아니거나 박을 세는 동안에는 자유롭게 소리를 낸다
+      if (!hit) {
+        if (state.current !== "listening") sound(key.pitch, FREE_DURATION, key.fingering);
+        return;
+      }
+      if (hit.judgment === "WRONG" || hit.judgment === "EXTRA") {
+        live.current.manual = { fingering: key.fingering, at: live.current.clock, duration: WRONG_DURATION };
+        live.current.glanceUntil = live.current.clock + 1.6;
+        void synth.squeak();
+      } else {
+        // 같은 D 키라도 악보에 적힌 높이의 미가 난다
+        const note = chart[hit.index];
+        // 조금 일찍 쳤으면 그만큼 더 끌어서 악보의 음이 끝나는 곳까지 닿게 한다
+        sound(note.pitch, note.duration + Math.max(0, -hit.offset));
+      }
+      report(hit.judgment);
+      if (judge.current!.over) over();
+    },
+    [synth, live, report, over],
+  );
+
+  /** 악보에서 음표를 칠할 색 */
+  const markOf = useCallback((noteId: number, time: number | null): Mark => {
+    if (state.current === "listening") return time !== null && chart[noteId].startTime <= time ? "hit" : null;
+    const result = judge.current?.results[noteId];
+    if (!result) return null;
+    return result === "WRONG" || result === "MISS" ? "fail" : "hit";
+  }, []);
+
+  return { status, level, setLevel, board, countdown, progress, start, listen, stop, pause, resume, press, markOf };
+}

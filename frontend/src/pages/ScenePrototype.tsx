@@ -2,13 +2,15 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { type RefObject, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Object3D, type PerspectiveCamera, Vector3 } from "three";
+import { ScoreSheet } from "../components/ScoreSheet";
 import { ViolinSynth } from "../game/audio/violinSynth";
+import { type Difficulty, RULES, gradeOf } from "../game/judgment/rules";
 import { type Live, Me, Musician } from "../game/scene/Ensemble";
 import { CONDUCTOR, MY_EYE, OTHER_SEATS, violinSeats } from "../game/scene/layout";
 import { Hall } from "../game/scene/props/Hall";
 import { MOOD_LABEL, moodOf } from "../game/scene/rig/gaze";
-import { DEMO_LENGTH, canonDemo } from "../game/score/canonDemo";
-import { FREE_DURATION, KEY_NOTES, keyNoteOf } from "../game/score/keys";
+import { KEY_NOTES, keyNoteOf } from "../game/score/keys";
+import { usePerformance } from "../game/usePerformance";
 import "./ScenePrototype.css";
 
 type Vec3 = [number, number, number];
@@ -29,7 +31,7 @@ const initialView = (query.get("view") ?? "seat") as View;
 function Clock({ live, synth }: { live: RefObject<Live>; synth: ViolinSynth }) {
   useFrame(({ gl }, delta) => {
     if (query.has("stats")) document.title = `그리기 ${gl.info.render.calls}회 · 삼각형 ${gl.info.render.triangles}`;
-    const now = frozenTime ?? synth.now;
+    const now = frozenTime ?? synth.heard;
     live.current.clock += delta;
     live.current.songTime = now === null || now < 0 ? null : now;
   }, -1);
@@ -86,31 +88,28 @@ export function ScenePrototype() {
   const [view, setView] = useState<View>(initialView in VIEWS ? initialView : "seat");
   const [gauge, setGauge] = useState(Number(query.get("gauge") ?? 70));
   const [violins, setViolins] = useState(Number(query.get("violins") ?? 6));
-  const [guide, setGuide] = useState(query.get("guide") === "1");
-  const [open, setOpen] = useState(true);
-  const [playing, setPlaying] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [hints, setHints] = useState(query.get("hints") !== "0");
   const [pressed, setPressed] = useState<string | null>(null);
   const live = useRef<Live>({ songTime: null, gauge, glanceUntil: -1, clock: 0, manual: null });
   const seats = useMemo(() => [...violinSeats(violins), ...OTHER_SEATS], [violins]);
   const mood = moodOf(gauge);
+  const game = usePerformance({ synth, live, setGauge });
+  const { status, board, start, stop, pause, resume, press } = game;
+  const busy = status === "playing" || status === "paused";
+  const time = useCallback(() => frozenTime ?? synth.heard, [synth]);
 
   useEffect(() => {
     live.current.gauge = gauge;
   }, [gauge]);
 
-  const play = useCallback(() => {
-    setPlaying(true);
-    void synth.start(canonDemo, DEMO_LENGTH, play);
-  }, [synth]);
-  const stop = useCallback(() => {
-    synth.stop();
-    setPlaying(false);
-  }, [synth]);
-
-  // 인내심이 바닥나면 연주를 즉시 멈춘다
+  // 자동 연주를 듣다가 인내심을 0으로 내리면 즉시 멈춘다
   useEffect(() => {
-    if (mood === "over") stop();
-  }, [mood, stop]);
+    if (status === "listening" && mood === "over") {
+      synth.stop();
+      game.stop();
+    }
+  }, [mood, status, synth, game.stop]);
   useEffect(() => () => synth.stop(), [synth]);
 
   const mistake = useCallback(() => {
@@ -122,14 +121,28 @@ export function ScenePrototype() {
   useEffect(() => {
     // 누른 순간만 쓴다. 떼는 시점은 화면의 키 표시를 끄는 데만 쓰고 소리와 동작에는 영향이 없다
     const down = (e: KeyboardEvent) => {
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || live.current.gauge <= 0) return;
-      const note = keyNoteOf(e.key);
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (status === "paused") resume();
+        else if (status !== "playing") start();
+        return;
+      }
+      if (e.code === "Escape") {
+        if (status === "playing") pause();
+        else if (status === "paused") resume();
+        else if (status === "listening") stop();
+        return;
+      }
+      const note = keyNoteOf(e.code);
       if (!note) return;
+      e.preventDefault();
+      if (e.repeat) return;
       setPressed(note.key);
-      live.current.manual = { fingering: note.fingering, at: live.current.clock, duration: FREE_DURATION };
-      void synth.tap(note.pitch, FREE_DURATION);
+      press(e.code, Math.max(0, performance.now() - e.timeStamp) / 1000);
     };
-    const up = (e: KeyboardEvent) => setPressed((now) => (now === e.key.toUpperCase() ? null : now));
+    const up = (e: KeyboardEvent) => setPressed((now) => (e.code === `Key${now}` ? null : now));
     const blur = () => setPressed(null);
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
@@ -139,7 +152,7 @@ export function ScenePrototype() {
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", blur);
     };
-  }, [synth]);
+  }, [status, start, stop, pause, resume, press]);
 
   return (
     <main className="proto">
@@ -158,35 +171,154 @@ export function ScenePrototype() {
         <CameraRig view={view} />
       </Canvas>
 
-      {guide && <div className="guide">악보가 놓일 자리 (아래 30%)</div>}
+      <div className="hud">
+        <div>
+          <span>점수</span>
+          <b>{board.score.toLocaleString()}</b>
+        </div>
+        <div>
+          <span>콤보</span>
+          <b>{board.combo}</b>
+        </div>
+        <div className="patience">
+          <span>
+            인내심 {Math.round(gauge)} · {MOOD_LABEL[mood]}
+          </span>
+          <meter min={0} max={100} low={20} high={60} optimum={90} value={gauge} />
+        </div>
+      </div>
+
+      <section className="sheet" aria-label="악보">
+        <header>
+          <b>Canon In D</b>
+          <span>Johann Pachelbel</span>
+          <span className="progress">{game.progress}%</span>
+        </header>
+        <div className="stage">
+          <ScoreSheet time={time} markOf={game.markOf} hints={hints} />
+          {status === "paused" && (
+            <div className="overlay">
+              <h2>일시정지</h2>
+              <div className="actions">
+                <button className="primary" onClick={resume}>
+                  계속하기
+                </button>
+                <button onClick={stop}>나가기</button>
+              </div>
+            </div>
+          )}
+          {(status === "over" || status === "clear") && (
+            <div className="overlay">
+              <h2>{status === "clear" ? "연주를 마쳤어요" : "게임 오버"}</h2>
+              <p className="result">
+                <b>{board.score.toLocaleString()}</b>점 · 정확도 {(board.score / 1000).toFixed(1)}% · {gradeOf(board.score)}등급 · 최대 콤보{" "}
+                {board.maxCombo}
+              </p>
+              <p>
+                {Object.entries(board.counts)
+                  .map(([name, count]) => `${name} ${count}`)
+                  .join("  ")}
+              </p>
+              <div className="actions">
+                <button className="primary" onClick={start}>
+                  다시 연주 (Space)
+                </button>
+                <button onClick={stop}>닫기</button>
+              </div>
+            </div>
+          )}
+        </div>
+        {!busy && status !== "over" && status !== "clear" && (
+          <footer>
+            <button
+              className="primary"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                start();
+              }}
+            >
+              연주 시작 (Space)
+            </button>
+            <button
+              onClick={(e) => {
+                e.currentTarget.blur();
+                if (status === "listening") stop();
+                else game.listen();
+              }}
+            >
+              {status === "listening" ? "듣기 멈추기" : "악보 들어보기"}
+            </button>
+            <label>
+              판정
+              <select
+                value={game.level}
+                onChange={(e) => {
+                  game.setLevel(e.target.value as Difficulty);
+                  e.target.blur();
+                }}
+              >
+                {Object.entries(RULES).map(([id, rules]) => (
+                  <option key={id} value={id}>
+                    {rules.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={hints}
+                onChange={(e) => {
+                  setHints(e.target.checked);
+                  e.target.blur();
+                }}
+              />
+              자판 힌트
+            </label>
+          </footer>
+        )}
+        {status === "playing" && <footer className="tip">ESC 일시정지</footer>}
+        <p className="judgment" aria-live="polite">
+          {/* 박을 세는 숫자는 악보를 가리지 않게 판정과 같은 자리에 띄운다 */}
+          {game.countdown !== null && (
+            <b key={game.countdown} className="countdown">
+              {game.countdown}
+            </b>
+          )}
+          {board.last && (
+            <b key={board.last.id} data-judgment={board.last.judgment}>
+              {board.last.judgment === "EXTRA" ? "박자 밖" : board.last.judgment}
+            </b>
+          )}
+        </p>
+      </section>
 
       <aside className="panel">
-        <button onClick={() => setOpen(!open)} aria-expanded={open}>
-          {open ? "패널 접기" : "패널 펼치기"}
+        <button
+          onClick={(e) => {
+            setOpen(!open);
+            e.currentTarget.blur();
+          }}
+          aria-expanded={open}
+        >
+          {open ? "확인용 패널 접기" : "확인용 패널"}
         </button>
         {open && (
           <>
-            <button className="primary" onClick={playing ? stop : play} disabled={mood === "over"}>
-              {playing ? "연주 멈추기" : "연주 시작"}
-            </button>
-            <button onClick={mistake} disabled={mood === "over"}>
+            <button onClick={mistake} disabled={mood === "over" || busy}>
               틀린 음 내기
             </button>
             <label>
               <span>
-                인내심 <b>{gauge}</b> · {MOOD_LABEL[mood]}
+                인내심 <b>{Math.round(gauge)}</b> · {MOOD_LABEL[mood]}
               </span>
-              <input type="range" min={0} max={100} value={gauge} onChange={(e) => setGauge(Number(e.target.value))} />
+              <input type="range" min={0} max={100} value={gauge} disabled={busy} onChange={(e) => setGauge(Number(e.target.value))} />
             </label>
             <label>
               <span>
                 바이올린 <b>{violins}</b>명 · 전체 단원 <b>{violins + OTHER_SEATS.length - 1}</b>명
               </span>
               <input type="range" min={2} max={10} step={2} value={violins} onChange={(e) => setViolins(Number(e.target.value))} />
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={guide} onChange={(e) => setGuide(e.target.checked)} />
-              악보 자리 표시
             </label>
             <div className="views">
               {(Object.keys(VIEWS) as View[]).map((v) => (

@@ -1,6 +1,6 @@
 import { type Object3D, PerspectiveCamera, Quaternion, Vector3 } from "three";
 import { beforeAll, describe, expect, it } from "vitest";
-import { DEMO_BPM, canonDemo } from "../score/canonDemo";
+import { BPM, chart } from "../score/canonInC";
 import { MY_EYE, OTHER_SEATS, STAGE, type Seat, violinSeats } from "./layout";
 import { StandInPlayer } from "./rig/StandInPlayer";
 import { ViolinPlayer } from "./rig/ViolinPlayer";
@@ -16,12 +16,12 @@ beforeAll(async () => {
 });
 
 function play(seat: Seat, gauge: number) {
-  const player = seat.role === "violin" ? new ViolinPlayer(source[seat.look.body], canonDemo, seat.phase, seat.look) : new StandInPlayer(source[seat.look.body], seat.role, seat.phase, seat.look);
+  const player = seat.role === "violin" ? new ViolinPlayer(source[seat.look.body], chart, seat.phase, seat.look) : new StandInPlayer(source[seat.look.body], seat.role, seat.phase, seat.look);
   player.object.position.set(...seat.position);
   player.object.rotation.y = (seat.yaw * Math.PI) / 180;
   const reach = { L: 0, R: 0 };
   for (let t = 0; t < 6; t += 1 / 30) {
-    player.update({ songTime: t, clock: t, dt: 1 / 30, gauge, bpm: DEMO_BPM, watcher: EYE, glanceUntil: -1, manual: null });
+    player.update({ songTime: t, clock: t, dt: 1 / 30, gauge, bpm: BPM, watcher: EYE, glanceUntil: -1, manual: null });
     reach.L = Math.max(reach.L, player.reachError.L);
     reach.R = Math.max(reach.R, player.reachError.R);
   }

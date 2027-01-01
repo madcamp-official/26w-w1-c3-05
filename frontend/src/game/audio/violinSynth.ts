@@ -8,6 +8,11 @@ export function pitchToHz(pitch: string) {
   return 440 * 2 ** ((SEMITONE[m[1]] + 12 * (Number(m[2]) + 1) - 69) / 12);
 }
 
+export type Backing = { pitch: string; time: number; duration: number; gain: number; type: OscillatorType };
+
+/** 음이 끝난 뒤 사라지는 시간 상수(초). 다음 음을 치면 그 전에 끊긴다 */
+const RELEASE = 0.08;
+
 /**
  * 싱크 확인용 임시 음색. 실제 악기 음원(Tone.js)이 정해지면 이 클래스만 교체한다.
  * 시간 기준은 AudioContext.currentTime 하나만 쓴다.
@@ -37,7 +42,34 @@ export class ViolinSynth {
     return this.ctx && this.origin !== null ? this.ctx.currentTime - this.origin : null;
   }
 
-  async start(score: Note[], length: number, onLoop: () => void) {
+  /** 지금 스피커에서 들리는 악보 시각. 출력 지연만큼 예약 시각보다 늦다. 판정은 이 값을 쓴다 */
+  get heard() {
+    const now = this.now;
+    return now === null ? null : now - (this.ctx!.outputLatency || this.ctx!.baseLatency || 0);
+  }
+
+  /** 반주만 예약한다. lead초 뒤가 악보 0초다. 예약 전에 stop이 불리면 false */
+  async accompany(events: Backing[], lead: number) {
+    this.stop();
+    const session = this.session;
+    const { ctx } = this.ensure();
+    await ctx.resume();
+    if (session !== this.session) return false;
+    this.origin = ctx.currentTime + lead;
+    for (const e of events) this.pluck(e, this.origin + e.time);
+    return true;
+  }
+
+  /** 오디오 시계를 멈추면 반주, 악보, 판정이 같은 지점에서 함께 멈춘다 */
+  pause() {
+    void this.ctx?.suspend();
+  }
+
+  resume() {
+    void this.ctx?.resume();
+  }
+
+  async start(score: Note[], length: number, onEnd: () => void) {
     this.stop();
     const session = this.session;
     const { ctx } = this.ensure();
@@ -47,7 +79,7 @@ export class ViolinSynth {
     for (const note of score) {
       for (const s of note.sounds) this.voice(s.pitch, this.origin + note.startTime + s.offset, s.duration);
     }
-    this.timers.push(window.setTimeout(onLoop, (length + 1.4) * 1000));
+    this.timers.push(window.setTimeout(onEnd, (length + 1.4) * 1000));
   }
 
   stop() {
@@ -57,6 +89,7 @@ export class ViolinSynth {
     this.playing.forEach((o) => o.stop());
     this.playing.clear();
     this.origin = null;
+    if (this.ctx?.state === "suspended") void this.ctx.resume();
   }
 
   /** 키를 한 번 쳐서 내는 음. 길이는 악보가 정한다. 앞 음이 남아 있으면 끊고 바로 넘어간다. */
@@ -73,7 +106,8 @@ export class ViolinSynth {
     gain.gain.setValueAtTime(0, t);
     gain.gain.linearRampToValueAtTime(0.95, t + 0.012); // 치는 순간이 또렷해야 박자가 느껴진다
     gain.gain.setTargetAtTime(0.55, t + 0.012, 0.07);
-    gain.gain.setTargetAtTime(0, t + duration * 0.8, duration * 0.1);
+    // 음 길이가 다 될 때까지 같은 크기로 끌고 그 뒤에 줄인다. 일찍 줄이면 다음 음까지 빈틈이 생긴다
+    gain.gain.setTargetAtTime(0, t + duration, RELEASE);
     const filter = ctx.createBiquadFilter();
     filter.type = "lowpass";
     filter.frequency.setValueAtTime(5200, t);
@@ -83,7 +117,7 @@ export class ViolinSynth {
     osc.frequency.value = pitchToHz(pitch);
     osc.connect(filter).connect(gain).connect(master);
     osc.start(t);
-    osc.stop(t + duration * 1.6);
+    osc.stop(t + duration + RELEASE * 6);
     this.tapped = gain;
   }
 
@@ -103,6 +137,22 @@ export class ViolinSynth {
     osc.connect(g).connect(master);
     osc.start(t);
     osc.stop(t + 0.36);
+  }
+
+  private pluck({ pitch, duration, gain, type }: Backing, at: number) {
+    const { ctx, master } = this.ensure();
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.value = pitchToHz(pitch);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(gain, at + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, at + duration);
+    osc.connect(g).connect(master);
+    osc.start(at);
+    osc.stop(at + duration + 0.02);
+    this.playing.add(osc);
+    osc.onended = () => this.playing.delete(osc);
   }
 
   private voice(pitch: string, at: number, duration: number) {
