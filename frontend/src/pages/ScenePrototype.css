@@ -1,0 +1,136 @@
+:root {
+  color-scheme: dark;
+  font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+}
+body {
+  margin: 0;
+  background: #14080a;
+  color: #f6e9d2;
+}
+.proto {
+  position: fixed;
+  inset: 0;
+}
+.panel {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 220px;
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 10px;
+  background: rgb(24 11 12 / 0.86);
+  font-size: 14px;
+}
+.panel button {
+  min-height: 36px;
+  border: 1px solid #6d4a33;
+  border-radius: 6px;
+  background: #2b1615;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.panel button:hover:not(:disabled) {
+  background: #3b201d;
+}
+.panel button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.panel button:focus-visible,
+.panel input:focus-visible {
+  outline: 2px solid #f0c36a;
+  outline-offset: 2px;
+}
+.panel .primary {
+  background: #e3b258;
+  border-color: #e3b258;
+  color: #24100c;
+  font-weight: 700;
+}
+.panel .primary:hover:not(:disabled) {
+  background: #f0c36a;
+}
+.panel label {
+  display: grid;
+  gap: 6px;
+}
+.panel input {
+  width: 100%;
+  margin: 0;
+  accent-color: #e3b258;
+}
+.views {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.views button {
+  font-size: 12px;
+  padding: 0;
+}
+.views button[aria-pressed="true"] {
+  border-color: #e3b258;
+  color: #f0c36a;
+}
+.keys {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.keys li {
+  display: grid;
+  justify-items: center;
+  min-width: 40px;
+  padding: 6px 0;
+  border-radius: 6px;
+  background: rgb(24 11 12 / 0.86);
+  font-size: 12px;
+}
+.keys b {
+  font-size: 16px;
+}
+.keys .on {
+  background: #e3b258;
+  color: #24100c;
+}
+.panel .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.panel .check input {
+  width: 16px;
+  height: 16px;
+}
+.guide {
+  position: absolute;
+  inset: 70% 0 0;
+  border-top: 2px dashed #e3b258;
+  background: rgb(243 234 214 / 0.8);
+  color: #24100c;
+  font-size: 14px;
+  padding: 10px 16px;
+  pointer-events: none;
+}
+.cast {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: repeat(2, 1fr) / repeat(8, 1fr);
+  align-items: end;
+  margin: 0;
+  padding: 0 0 6px;
+  list-style: none;
+  text-align: center;
+  font-size: 13px;
+  pointer-events: none;
+}
