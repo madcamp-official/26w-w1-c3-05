@@ -1,4 +1,7 @@
-"""연우 님 녹음에서 바이올린을 뺀 악기들의 음을 뽑아, 33마디 다장조 캐논(♩=66)의 반주를 만든다.
+"""연우 님 녹음에서 악기 음을 뽑아 33마디 다장조 캐논(♩=66)에 쓸 음원을 만든다.
+
+- backing.mp3: 바이올린을 뺀 악기들의 합주
+- violin.mp3: 키를 칠 때 내는 바이올린 한 음씩(SLOT초 간격)
 
 사용: python3 make_backing.py "<canon v1,v2.zip 경로>"   (ffmpeg(rubberband 포함)와 numpy 필요)
 """
@@ -77,3 +80,61 @@ out *= 0.9 / np.abs(out).max()
 OUT.parent.mkdir(parents=True, exist_ok=True)
 ffmpeg(["-f", "f32le", "-ac", "2", "-ar", str(SR), "-i", "-", "-b:a", "192k", str(OUT)], out.astype(np.float32).tobytes())
 print(OUT, f"{len(out) / SR:.1f}s")
+
+# ---- 바이올린 한 음씩 ----
+# 우리 악보의 음 = (녹음에서 가져올 마디, 박, 박 길이). 녹음의 음은 우리 음보다 온음 높다(D장조)
+# 순서는 src/game/audio/violinSamples.ts의 SAMPLE_PITCHES와 같아야 한다
+NOTES = {
+    "D4": (6, 3, 1), "E4": (6, 1, 1), "F4": (6, 0, 1), "G4": (4, 1, 1), "A4": (4, 0, 1), "B4": (3, 3, 1),
+    "C5": (3, 2, 1), "D5": (3, 1, 1), "E5": (3, 0, 1), "F5": (12, 0, 0.5), "G5": (7, 1, 0.5), "A5": (12, 0.5, 0.5),
+}
+SLOT, LENGTH = 5.0, 4.5
+
+
+def isolate(x, frequency):
+    """앞 음의 울림이 섞여 있어, 이 음의 배음만 남긴다"""
+    spectrum = np.fft.rfft(x, axis=0)
+    freqs = np.fft.rfftfreq(len(x), 1 / SR)
+    harmonic = np.maximum(1, np.round(freqs / frequency))
+    off = np.abs(freqs / (harmonic * frequency) - 1)
+    mask = np.clip((0.035 - off) / 0.015, 0, 1)  # 2%까지는 그대로, 3.5% 밖은 버린다
+    return np.fft.irfft(spectrum * mask[:, None], len(x), axis=0)
+
+
+def sustain(x, frequency):
+    """짧은 음의 가운데를 파형 주기에 맞춰 겹쳐 이어 LENGTH초로 늘인다"""
+    want, fade = int(LENGTH * SR), int(0.04 * SR)
+    lo, hi = int(len(x) * 0.3), int(len(x) * 0.85)
+    period = int(SR / frequency) + 1
+    out = x[:hi].copy()
+    while len(out) < want:
+        tail = out[-fade:]
+        score = [np.sum(tail * x[i : i + fade]) / (np.linalg.norm(x[i : i + fade]) + 1e-9) for i in range(lo, lo + period * 2)]
+        start = lo + int(np.argmax(score))
+        ramp = np.linspace(0, 1, fade)[:, None]
+        out[-fade:] = tail * (1 - ramp) + x[start : start + fade] * ramp
+        out = np.concatenate([out, x[start + fade : hi]])
+    return out[:want]
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    zipfile.ZipFile(sys.argv[1]).extractall(tmp)
+    violin = load(f"{tmp}/v1_all.mp3") - load(f"{tmp}/v1_no-violin.mp3")
+violin = retune(violin)
+sprite = np.zeros((int(SLOT * len(NOTES) * SR), 2))
+for i, (pitch, (bar, beat, beats)) in enumerate(NOTES.items()):
+    a = int(((bar - 1) * 4 + beat) * 60 / BPM * SR)
+    clip = violin[a : a + int(beats * 60 / BPM * SR)]
+    semitone = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}[pitch[0]] + 12 * (int(pitch[1]) + 1)
+    frequency = 440 * 2 ** ((semitone - 69) / 12)
+    note = isolate(sustain(clip, frequency), frequency)
+    # 이어 붙인 자리에서 크기가 출렁이지 않게 고르고, 음마다 크기를 맞춘다
+    window = np.ones(int(0.1 * SR)) / int(0.1 * SR)
+    power = np.convolve(np.mean(note**2, axis=1), window, "same")
+    note *= (0.18 / np.sqrt(np.maximum(power, 0.25 * np.median(power))))[:, None]
+    note[: int(0.003 * SR)] *= np.linspace(0, 1, int(0.003 * SR))[:, None]
+    at = int(i * SLOT * SR)
+    sprite[at : at + len(note)] = note
+VIOLIN = OUT.with_name("violin.mp3")
+ffmpeg(["-f", "f32le", "-ac", "2", "-ar", str(SR), "-i", "-", "-b:a", "192k", str(VIOLIN)], np.clip(sprite, -1, 1).astype(np.float32).tobytes())
+print(VIOLIN, f"{len(sprite) / SR:.1f}s")

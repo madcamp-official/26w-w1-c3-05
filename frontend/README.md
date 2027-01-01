@@ -31,6 +31,7 @@ npm run build
 | `src/game/score/canonInC.ts` | 캐논 33마디의 음표 데이터와 빠르기(♩=66), 줄 나눔 |
 | `src/game/score/keys.ts` | 일곱 키의 음과 바이올린 운지 |
 | `src/game/score/backing.ts` | 시작 전 박 세기 |
+| `public/audio/canon/violin.mp3`, `src/game/audio/violinSamples.ts` | 키를 칠 때 내는 바이올린 음. 같은 녹음에서 분리했다 |
 | `public/audio/canon/backing.mp3` | 다른 악기(피아노, 마림바, 플루트, 베이스)의 합주. `data/`의 V1 녹음에서 악기 음을 뽑아 이 악보에 맞췄다 |
 | `scripts/make_backing.py` | 위 합주를 다시 만드는 스크립트 |
 | `src/game/judgment/` | 판정과 점수 계산. 화면이나 소리와 분리돼 있다 |

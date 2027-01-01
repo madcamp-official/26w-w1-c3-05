@@ -1,12 +1,6 @@
 import type { Note } from "../score/types";
-
-const SEMITONE: Record<string, number> = { C: 0, "C#": 1, D: 2, "D#": 3, E: 4, F: 5, "F#": 6, G: 7, "G#": 8, A: 9, "A#": 10, B: 11 };
-
-export function pitchToHz(pitch: string) {
-  const m = /^([A-G]#?)(\d)$/.exec(pitch);
-  if (!m) throw new Error(`잘못된 음이름: ${pitch}`);
-  return 440 * 2 ** ((SEMITONE[m[1]] + 12 * (Number(m[2]) + 1) - 69) / 12);
-}
+import { pitchToHz } from "./pitch";
+import { sampleOf } from "./violinSamples";
 
 export type Backing = { pitch: string; time: number; duration: number; gain: number; type: OscillatorType };
 
@@ -14,19 +8,26 @@ export type Backing = { pitch: string; time: number; duration: number; gain: num
 const BACKING_URL = "/audio/canon/backing.mp3";
 /** 내 바이올린이 앞에 들리도록 합주는 낮춰 둔다 */
 const BACKING_GAIN = 0.32;
+const VIOLIN_URL = "/audio/canon/violin.mp3";
+/** master를 거친 바이올린 한 음의 크기 */
+const VIOLIN_GAIN = 2.2;
+/** 음을 끄는 동안 주는 비브라토. 초당 떨림 수와 깊이(음높이 비율) */
+const VIBRATO = { rate: 5.5, depth: 0.004, delay: 0.25 };
 
 /** 음이 끝난 뒤 사라지는 시간 상수(초). 다음 음을 치면 그 전에 끊긴다 */
 const RELEASE = 0.08;
 
+type Tracks = { backing: AudioBuffer; violin: AudioBuffer };
+
 /**
- * 싱크 확인용 임시 음색. 실제 악기 음원(Tone.js)이 정해지면 이 클래스만 교체한다.
+ * 합주 녹음을 재생하고, 바이올린은 녹음에서 뽑은 음을 하나씩 낸다.
  * 시간 기준은 AudioContext.currentTime 하나만 쓴다.
  */
 export class ViolinSynth {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private playing = new Set<AudioScheduledSourceNode>();
-  private backingTrack: Promise<AudioBuffer> | null = null;
+  private tracks: Promise<Tracks> | null = null;
   /** 악보 0초에 해당하는 오디오 시각. 재생 중이 아니면 null */
   private origin: number | null = null;
   private timers: number[] = [];
@@ -44,19 +45,24 @@ export class ViolinSynth {
     return { ctx: this.ctx, master: this.master! };
   }
 
-  /** 합주 녹음을 받아 둔다. 실패하면 다음에 다시 시도한다 */
+  /** 합주와 바이올린 녹음을 받아 둔다. 실패하면 다음에 다시 시도한다 */
   load() {
-    this.backingTrack ??= this.decode().catch((error) => {
-      this.backingTrack = null;
+    this.tracks ??= this.decode().catch((error) => {
+      this.tracks = null;
       throw error;
     });
-    return this.backingTrack;
+    return this.tracks;
   }
 
-  private async decode() {
-    const response = await fetch(BACKING_URL);
-    if (!response.ok) throw new Error(`음원을 받지 못했어요: ${BACKING_URL} (${response.status})`);
-    return this.ensure().ctx.decodeAudioData(await response.arrayBuffer());
+  private async decode(): Promise<Tracks> {
+    const [backing, violin] = await Promise.all(
+      [BACKING_URL, VIOLIN_URL].map(async (url) => {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`음원을 받지 못했어요: ${url} (${response.status})`);
+        return this.ensure().ctx.decodeAudioData(await response.arrayBuffer());
+      }),
+    );
+    return { backing, violin };
   }
 
   get now() {
@@ -77,12 +83,12 @@ export class ViolinSynth {
     this.stop();
     const session = this.session;
     const { ctx } = this.ensure();
-    const [track] = await Promise.all([this.load(), ctx.resume()]);
+    const [{ backing }] = await Promise.all([this.load(), ctx.resume()]);
     if (session !== this.session) return false;
     this.origin = ctx.currentTime + lead - from;
     for (const e of events) this.pluck(e, this.origin + from + e.time);
     const source = ctx.createBufferSource();
-    source.buffer = track;
+    source.buffer = backing;
     const gain = ctx.createGain();
     gain.gain.value = BACKING_GAIN;
     source.connect(gain).connect(ctx.destination);
@@ -104,9 +110,10 @@ export class ViolinSynth {
   /** 합주와 함께 악보의 바이올린을 자동으로 연주한다. from은 시작할 악보 시각(초) */
   async start(score: Note[], length: number, onEnd: () => void, from = 0) {
     if (!(await this.accompany([], 0.6, from))) return; // 오디오를 준비하는 사이에 멈춤을 누른 경우
+    const { violin } = await this.load();
     for (const note of score) {
       if (note.startTime < from) continue;
-      for (const s of note.sounds) this.voice(s.pitch, this.origin! + note.startTime + s.offset, s.duration);
+      for (const s of note.sounds) this.note(violin, s.pitch, this.origin! + note.startTime + s.offset, s.duration);
     }
     this.timers.push(window.setTimeout(onEnd, (length - from + 2) * 1000));
   }
@@ -123,31 +130,14 @@ export class ViolinSynth {
 
   /** 키를 한 번 쳐서 내는 음. 길이는 악보가 정한다. 앞 음이 남아 있으면 끊고 바로 넘어간다. */
   async tap(pitch: string, duration: number) {
-    const { ctx, master } = this.ensure();
+    const { ctx } = this.ensure();
     const token = ++this.tapToken;
-    if (ctx.state !== "running") await ctx.resume();
+    const [{ violin }] = await Promise.all([this.load(), ctx.state === "running" ? null : ctx.resume()]);
     if (token !== this.tapToken) return;
     const t = ctx.currentTime;
     this.tapped?.gain.cancelScheduledValues(t);
     this.tapped?.gain.setTargetAtTime(0, t, 0.012);
-
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(0.95, t + 0.012); // 치는 순간이 또렷해야 박자가 느껴진다
-    gain.gain.setTargetAtTime(0.55, t + 0.012, 0.07);
-    // 음 길이가 다 될 때까지 같은 크기로 끌고 그 뒤에 줄인다. 일찍 줄이면 다음 음까지 빈틈이 생긴다
-    gain.gain.setTargetAtTime(0, t + duration, RELEASE);
-    const filter = ctx.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.frequency.setValueAtTime(5200, t);
-    filter.frequency.setTargetAtTime(2800, t, 0.06);
-    const osc = ctx.createOscillator();
-    osc.type = "sawtooth";
-    osc.frequency.value = pitchToHz(pitch);
-    osc.connect(filter).connect(gain).connect(master);
-    osc.start(t);
-    osc.stop(t + duration + RELEASE * 6);
-    this.tapped = gain;
+    this.tapped = this.note(violin, pitch, t, duration);
   }
 
   /** 활이 긁히는 실수음 */
@@ -184,31 +174,33 @@ export class ViolinSynth {
     osc.onended = () => this.playing.delete(osc);
   }
 
-  private voice(pitch: string, at: number, duration: number) {
+  /** 바이올린 녹음에서 음 하나를 at부터 duration초 동안 낸다 */
+  private note(violin: AudioBuffer, pitch: string, at: number, duration: number) {
     const { ctx, master } = this.ensure();
-    const osc = ctx.createOscillator();
-    osc.type = "sawtooth";
-    osc.frequency.value = pitchToHz(pitch);
-    const vib = ctx.createOscillator();
-    vib.frequency.value = 5.5;
+    const { offset, rate } = sampleOf(pitch);
+    const end = at + duration + RELEASE * 5;
+    const source = ctx.createBufferSource();
+    source.buffer = violin;
+    source.playbackRate.value = rate;
+    const vibrato = ctx.createOscillator();
+    vibrato.frequency.value = VIBRATO.rate;
     const depth = ctx.createGain();
     depth.gain.setValueAtTime(0, at);
-    depth.gain.linearRampToValueAtTime(osc.frequency.value * 0.006, at + Math.min(0.4, duration));
-    vib.connect(depth).connect(osc.frequency);
-    const filter = ctx.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.frequency.value = 2600;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, at);
-    g.gain.linearRampToValueAtTime(0.5, at + 0.06);
-    g.gain.setValueAtTime(0.5, Math.max(at + 0.06, at + duration - 0.06));
-    g.gain.linearRampToValueAtTime(0, at + duration + 0.04);
-    osc.connect(filter).connect(g).connect(master);
-    for (const o of [osc, vib]) {
-      o.start(at);
-      o.stop(at + duration + 0.05);
-      this.playing.add(o);
-      o.onended = () => this.playing.delete(o);
+    depth.gain.setTargetAtTime(rate * VIBRATO.depth, at + VIBRATO.delay, 0.15);
+    vibrato.connect(depth).connect(source.playbackRate);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(VIOLIN_GAIN, at + 0.008); // 치는 순간이 또렷해야 박자가 느껴진다
+    // 음 길이가 다 될 때까지 같은 크기로 끌고 그 뒤에 줄인다. 일찍 줄이면 다음 음까지 빈틈이 생긴다
+    gain.gain.setTargetAtTime(0, at + duration, RELEASE);
+    source.connect(gain).connect(master);
+    source.start(at, offset);
+    vibrato.start(at);
+    for (const node of [source, vibrato]) {
+      node.stop(end);
+      this.playing.add(node);
+      node.onended = () => this.playing.delete(node);
     }
+    return gain;
   }
 }

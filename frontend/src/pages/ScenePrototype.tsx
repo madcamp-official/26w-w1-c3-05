@@ -276,7 +276,7 @@ export function ScenePrototype() {
         <p className="judgment" aria-live="polite">
           {/* 박을 세는 숫자는 악보를 가리지 않게 판정과 같은 자리에 띄운다 */}
           {game.countdown !== null && (
-            <b key={game.countdown} className="countdown">
+            <b key={`count-${game.countdown}`} className="countdown">
               {game.countdown}
             </b>
           )}
