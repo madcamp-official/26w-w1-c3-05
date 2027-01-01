@@ -18,6 +18,7 @@ npm run build
 
 - Space로 시작한다. 악보 맨 앞의 쉬는 마디를 판정선이 지나가는 동안 4 3 2 1을 세고 첫 음이 나온다. ESC는 일시정지다.
 - A S D F J K L이 도~시다. 옥타브는 따지지 않는다. 같은 D 키를 쳐도 악보에 높은 미가 있으면 높은 미가 난다.
+- 음을 놓치면 짧은 삑 소리가 나고, 다른 키를 치면 그 음이 어긋난 삑사리로 난다.
 - 누른 순간만 판정하고, 음 길이는 악보를 따른다. 곡 밖에서 치면 가운데 옥타브가 난다.
 - 판정 범위, 인내심 증감, 점수, 등급은 `src/game/judgment/rules.ts`에 모여 있고 `docs/planning/기능명세서.md`를 따른다.
 - 서버 저장은 아직 연결하지 않았다. 보낼 판정 배열은 `Judge.judgments`에 쌓인다.
@@ -30,7 +31,10 @@ npm run build
 | `src/game/scene/rig/appearance.ts` | 머리 모양, 수염, 안경, 나비넥타이, 얼굴형, 키 |
 | `src/game/score/canonInC.ts` | 캐논 33마디의 음표 데이터와 빠르기(♩=66), 줄 나눔 |
 | `src/game/score/keys.ts` | 일곱 키의 음과 바이올린 운지 |
-| `src/game/score/backing.ts` | 박자를 잡아 주는 임시 반주 |
+| `src/game/score/backing.ts` | 시작 전 박 세기 |
+| `public/audio/violin/cc0.mp3`, `public/audio/canon/violin.mp3`, `src/game/audio/violinSamples.ts` | 키를 칠 때 내는 바이올린 음. 실제 녹음(CC0, 기본)과 팀 녹음에서 분리한 것 중에 고른다 |
+| `public/audio/canon/backing.mp3` | 다른 악기(피아노, 마림바, 플루트, 베이스)의 합주. `data/`의 V1 녹음에서 악기 음을 뽑아 이 악보에 맞췄다 |
+| `scripts/make_backing.py` | 위 합주를 다시 만드는 스크립트 |
 | `src/game/judgment/` | 판정과 점수 계산. 화면이나 소리와 분리돼 있다 |
 | `src/game/usePerformance.ts` | 시작, 키 입력, 일시정지, 종료 흐름 |
 | `src/components/ScoreSheet.tsx` | VexFlow로 그리는 두 줄 악보와 판정선 |
@@ -48,6 +52,7 @@ npm run build
 
 | 파일 | 원본 | 라이선스 | 변경 |
 |---|---|---|---|
+| `public/audio/violin/cc0.mp3` | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE) Solo Violin, Versilian Studios | CC0 | 13음으로 옮기고 한 파일로 이음 |
 | `public/models/musician-man.glb` | [Business Man](https://poly.pizza/m/JFrLIKqvCH), Quaternius | CC0 | 쓰지 않는 애니메이션 24개 제거 |
 | `public/models/musician-woman.glb` | [Suit](https://poly.pizza/m/sOUciDsoVV), Quaternius | CC BY | 쓰지 않는 애니메이션 24개 제거, 색 변경 |
 

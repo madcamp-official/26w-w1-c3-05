@@ -5,8 +5,8 @@ import { Judge } from "./judgment/judge";
 import { type Difficulty, type Judgment, RULES, START_GAUGE } from "./judgment/rules";
 import type { Live } from "./scene/Ensemble";
 import { fingeringOf } from "./scene/rig/bowing";
-import { COUNT_IN, backing } from "./score/backing";
-import { BEAT, CHART_LENGTH, chart } from "./score/canonInC";
+import { COUNT_IN, countIn } from "./score/backing";
+import { BAR_COUNT, BEAT, CHART_LENGTH, chart } from "./score/canonInC";
 import { FREE_DURATION, keyNoteOf } from "./score/keys";
 
 export type Status = "idle" | "listening" | "playing" | "paused" | "over" | "clear";
@@ -37,6 +37,11 @@ export function usePerformance({ synth, live, setGauge }: Options) {
   const [board, setBoard] = useState<Board>(EMPTY);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [progress, setProgress] = useState(0);
+  /** 테스트용 시작 마디. 1이면 곡 처음 */
+  const [fromBar, setFromBar] = useState(1);
+  const from = (fromBar - 1) * 4 * BEAT;
+  /** 이번 연주에서 판정하는 첫 음표. 그 앞의 음표는 건너뛴다 */
+  const first = useRef(0);
   const judge = useRef<Judge | null>(null);
   const state = useRef(status);
   const lastId = useRef(0);
@@ -59,6 +64,7 @@ export function usePerformance({ synth, live, setGauge }: Options) {
 
   const reset = useCallback(() => {
     judge.current = null;
+    first.current = 0;
     setBoard(EMPTY);
     setProgress(0);
     live.current.gauge = START_GAUGE;
@@ -72,18 +78,37 @@ export function usePerformance({ synth, live, setGauge }: Options) {
     change("idle");
   }, [synth, reset, change]);
 
+  const [failed, setFailed] = useState(false);
+
+  // 합주 녹음을 미리 받아 둔다
+  useEffect(() => {
+    synth.load().catch(console.error);
+  }, [synth]);
+
+  const unplayable = useCallback(
+    (error: unknown) => {
+      console.error(error);
+      setFailed(true);
+      change("idle");
+    },
+    [change],
+  );
+
   const start = useCallback(() => {
     reset();
-    judge.current = new Judge(chart, RULES[level]);
+    first.current = chart.findIndex((n) => n.measure >= fromBar);
+    judge.current = new Judge(chart.slice(first.current), RULES[level]);
+    setFailed(false);
     change("playing");
-    void synth.accompany(backing, COUNT_IN * BEAT + 0.15);
-  }, [synth, level, reset, change]);
+    synth.accompany(countIn, COUNT_IN * BEAT + 0.15, from).catch(unplayable);
+  }, [synth, level, fromBar, from, reset, change, unplayable]);
 
   const listen = useCallback(() => {
     reset();
+    setFailed(false);
     change("listening");
-    void synth.start(chart, CHART_LENGTH, () => change("idle"));
-  }, [synth, reset, change]);
+    synth.start(chart, CHART_LENGTH, () => change("idle"), from).catch(unplayable);
+  }, [synth, from, reset, change, unplayable]);
 
   const pause = useCallback(() => {
     if (state.current !== "playing") return;
@@ -112,16 +137,21 @@ export function usePerformance({ synth, live, setGauge }: Options) {
       const t = synth.heard;
       const j = judge.current;
       if (t === null || !j) return;
-      setCountdown(t < 0 ? Math.min(COUNT_IN, Math.ceil(-t / BEAT)) : null);
+      setCountdown(t < from ? Math.min(COUNT_IN, Math.ceil((from - t) / BEAT)) : null);
       setProgress(Math.round(Math.min(1, Math.max(0, t / CHART_LENGTH)) * 100));
       // 눌렀지만 아직 처리되지 않은 키가 MISS에 밀리지 않게 조금 기다린다
-      if (j.advance(t - INPUT_GRACE) > 0) report("MISS");
+      const missed = j.advance(t - INPUT_GRACE) > 0;
+      if (missed) report("MISS");
+      // 게임 오버 때는 over가 소리를 낸다
       if (j.over) over();
-      else if (j.done && t >= CHART_LENGTH) change("clear");
+      else {
+        if (missed) void synth.squeak();
+        if (j.done && t >= CHART_LENGTH) change("clear");
+      }
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [status, synth, report, over, change]);
+  }, [status, synth, from, report, over, change]);
 
   // 다른 창으로 가면 멈춰 둔다
   useEffect(() => {
@@ -148,10 +178,11 @@ export function usePerformance({ synth, live, setGauge }: Options) {
       if (hit.judgment === "WRONG" || hit.judgment === "EXTRA") {
         live.current.manual = { fingering: key.fingering, at: live.current.clock, duration: WRONG_DURATION };
         live.current.glanceUntil = live.current.clock + 1.6;
-        void synth.squeak();
+        if (hit.judgment === "WRONG") synth.sour(key.pitch).catch(console.error);
+        else void synth.squeak();
       } else {
         // 같은 D 키라도 악보에 적힌 높이의 미가 난다
-        const note = chart[hit.index];
+        const note = chart[first.current + hit.index];
         // 조금 일찍 쳤으면 그만큼 더 끌어서 악보의 음이 끝나는 곳까지 닿게 한다
         sound(note.pitch, note.duration + Math.max(0, -hit.offset));
       }
@@ -163,11 +194,11 @@ export function usePerformance({ synth, live, setGauge }: Options) {
 
   /** 악보에서 음표를 칠할 색 */
   const markOf = useCallback((noteId: number, time: number | null): Mark => {
-    if (state.current === "listening") return time !== null && chart[noteId].startTime <= time ? "hit" : null;
-    const result = judge.current?.results[noteId];
+    if (state.current === "listening") return time !== null && chart[noteId].startTime >= from && chart[noteId].startTime <= time ? "hit" : null;
+    const result = judge.current?.results[noteId - first.current];
     if (!result) return null;
     return result === "WRONG" || result === "MISS" ? "fail" : "hit";
-  }, []);
+  }, [from]);
 
-  return { status, level, setLevel, board, countdown, progress, start, listen, stop, pause, resume, press, markOf };
+  return { status, failed, level, setLevel, fromBar, setFromBar, barCount: BAR_COUNT, board, countdown, progress, start, listen, stop, pause, resume, press, markOf };
 }

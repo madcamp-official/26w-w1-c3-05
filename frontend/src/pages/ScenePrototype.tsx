@@ -4,6 +4,7 @@ import { type RefObject, Suspense, useCallback, useEffect, useMemo, useRef, useS
 import { Object3D, type PerspectiveCamera, Vector3 } from "three";
 import { Hud } from "../components/Hud";
 import { ScoreSheet } from "../components/ScoreSheet";
+import { SOUNDS, type Sound } from "../game/audio/violinSamples";
 import { ViolinSynth } from "../game/audio/violinSynth";
 import { type Difficulty, RULES, gradeOf } from "../game/judgment/rules";
 import { type Live, Me, Musician } from "../game/scene/Ensemble";
@@ -188,6 +189,7 @@ export function ScenePrototype() {
           <b>Canon In D</b>
           <span>Johann Pachelbel</span>
         </header>
+        {game.failed && <p role="alert">음원을 불러오지 못했어요. 새로고침해 주세요.</p>}
         <div className="stage">
           <ScoreSheet time={time} markOf={game.markOf} hints={hints} />
           {status === "paused" && (
@@ -231,7 +233,7 @@ export function ScenePrototype() {
                 start();
               }}
             >
-              연주 시작 (Space)
+              {game.fromBar > 1 ? `${game.fromBar}마디부터 연주` : "연주 시작"} (Space)
             </button>
             <button
               onClick={(e) => {
@@ -269,12 +271,29 @@ export function ScenePrototype() {
               />
               자판 힌트
             </label>
+            <label>
+              바이올린 소리
+              <select
+                defaultValue={synth.sound}
+                onChange={(e) => {
+                  synth.sound = e.target.value as Sound;
+                  void synth.tap("A4", 1);
+                  e.target.blur();
+                }}
+              >
+                {Object.entries(SOUNDS).map(([id, sound]) => (
+                  <option key={id} value={id}>
+                    {sound.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </footer>
         )}
         <p className="judgment" aria-live="polite">
           {/* 박을 세는 숫자는 악보를 가리지 않게 판정과 같은 자리에 띄운다 */}
           {game.countdown !== null && (
-            <b key={game.countdown} className="countdown">
+            <b key={`count-${game.countdown}`} className="countdown">
               {game.countdown}
             </b>
           )}
@@ -312,6 +331,19 @@ export function ScenePrototype() {
                 바이올린 <b>{violins}</b>명 · 전체 단원 <b>{violins + OTHER_SEATS.length - 1}</b>명
               </span>
               <input type="range" min={2} max={10} step={2} value={violins} onChange={(e) => setViolins(Number(e.target.value))} />
+            </label>
+            <label>
+              <span>
+                시작 마디 <b>{game.fromBar}</b> / {game.barCount}
+              </span>
+              <input
+                type="range"
+                min={1}
+                max={game.barCount}
+                value={game.fromBar}
+                disabled={busy || status === "listening"}
+                onChange={(e) => game.setFromBar(Number(e.target.value))}
+              />
             </label>
             <div className="views">
               {(Object.keys(VIEWS) as View[]).map((v) => (
