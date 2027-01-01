@@ -2,6 +2,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { type RefObject, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Object3D, type PerspectiveCamera, Vector3 } from "three";
+import { Hud } from "../components/Hud";
 import { ScoreSheet } from "../components/ScoreSheet";
 import { ViolinSynth } from "../game/audio/violinSynth";
 import { type Difficulty, RULES, gradeOf } from "../game/judgment/rules";
@@ -171,28 +172,21 @@ export function ScenePrototype() {
         <CameraRig view={view} />
       </Canvas>
 
-      <div className="hud">
-        <div>
-          <span>점수</span>
-          <b>{board.score.toLocaleString()}</b>
-        </div>
-        <div>
-          <span>콤보</span>
-          <b>{board.combo}</b>
-        </div>
-        <div className="patience">
-          <span>
-            인내심 {Math.round(gauge)} · {MOOD_LABEL[mood]}
-          </span>
-          <meter min={0} max={100} low={20} high={60} optimum={90} value={gauge} />
-        </div>
-      </div>
+      <Hud
+        score={board.score}
+        combo={board.combo}
+        gauge={gauge}
+        mood={mood}
+        progress={game.progress}
+        status={status}
+        onPause={pause}
+        onResume={resume}
+      />
 
       <section className="sheet" aria-label="악보">
         <header>
           <b>Canon In D</b>
           <span>Johann Pachelbel</span>
-          <span className="progress">{game.progress}%</span>
         </header>
         <div className="stage">
           <ScoreSheet time={time} markOf={game.markOf} hints={hints} />
