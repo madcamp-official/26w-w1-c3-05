@@ -233,7 +233,7 @@ export function ScenePrototype() {
                 start();
               }}
             >
-              연주 시작 (Space)
+              {game.fromBar > 1 ? `${game.fromBar}마디부터 연주` : "연주 시작"} (Space)
             </button>
             <button
               onClick={(e) => {
@@ -332,6 +332,19 @@ export function ScenePrototype() {
                 바이올린 <b>{violins}</b>명 · 전체 단원 <b>{violins + OTHER_SEATS.length - 1}</b>명
               </span>
               <input type="range" min={2} max={10} step={2} value={violins} onChange={(e) => setViolins(Number(e.target.value))} />
+            </label>
+            <label>
+              <span>
+                시작 마디 <b>{game.fromBar}</b> / {game.barCount}
+              </span>
+              <input
+                type="range"
+                min={1}
+                max={game.barCount}
+                value={game.fromBar}
+                disabled={busy || status === "listening"}
+                onChange={(e) => game.setFromBar(Number(e.target.value))}
+              />
             </label>
             <div className="views">
               {(Object.keys(VIEWS) as View[]).map((v) => (
