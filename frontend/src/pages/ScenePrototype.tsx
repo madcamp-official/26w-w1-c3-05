@@ -271,7 +271,6 @@ export function ScenePrototype() {
             </label>
           </footer>
         )}
-        {status === "playing" && <footer className="tip">ESC 일시정지</footer>}
         <p className="judgment" aria-live="polite">
           {/* 박을 세는 숫자는 악보를 가리지 않게 판정과 같은 자리에 띄운다 */}
           {game.countdown !== null && (
