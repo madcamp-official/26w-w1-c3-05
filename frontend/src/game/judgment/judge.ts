@@ -17,6 +17,9 @@ export class Judge {
   /** 이 번호보다 앞의 음표는 모두 판정이 끝났다 */
   private first = 0;
 
+  /** 인내심의 바닥. 0보다 크게 두면 게임 오버가 나지 않는다(테스트용) */
+  floor = 0;
+
   constructor(private readonly notes: Note[], private readonly rules: Rules) {
     this.results = notes.map(() => null);
   }
@@ -88,6 +91,6 @@ export class Judge {
   }
 
   private change(by: number) {
-    this.gauge = Math.min(100, Math.max(0, this.gauge + by));
+    this.gauge = Math.min(100, Math.max(this.floor, this.gauge + by));
   }
 }

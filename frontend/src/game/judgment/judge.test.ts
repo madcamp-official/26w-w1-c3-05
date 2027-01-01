@@ -101,3 +101,14 @@ describe("판정", () => {
     expect(j.press("A", 1000)).toBeNull();
   });
 });
+
+describe("테스트용 인내심 바닥", () => {
+  it("floor를 두면 모두 놓쳐도 게임 오버 없이 끝까지 판정한다", () => {
+    const j = judge();
+    j.floor = 1;
+    j.advance(Number.MAX_SAFE_INTEGER);
+    expect(j.over).toBe(false);
+    expect(j.gauge).toBe(1);
+    expect(j.done).toBe(true);
+  });
+});

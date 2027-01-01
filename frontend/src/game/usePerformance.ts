@@ -40,6 +40,8 @@ export function usePerformance({ synth, live, setGauge }: Options) {
   /** 테스트용 시작 마디. 1이면 곡 처음 */
   const [fromBar, setFromBar] = useState(1);
   const from = (fromBar - 1) * 4 * BEAT;
+  /** 테스트용: 켜면 인내심이 1 아래로 내려가지 않는다 */
+  const [endless, setEndless] = useState(false);
   /** 이번 연주에서 판정하는 첫 음표. 그 앞의 음표는 건너뛴다 */
   const first = useRef(0);
   const judge = useRef<Judge | null>(null);
@@ -80,6 +82,11 @@ export function usePerformance({ synth, live, setGauge }: Options) {
 
   const [failed, setFailed] = useState(false);
 
+  // 연주 중에 켜고 꺼도 바로 적용한다
+  useEffect(() => {
+    if (judge.current) judge.current.floor = endless ? 1 : 0;
+  }, [endless]);
+
   // 합주 녹음을 미리 받아 둔다
   useEffect(() => {
     synth.load().catch(console.error);
@@ -98,10 +105,11 @@ export function usePerformance({ synth, live, setGauge }: Options) {
     reset();
     first.current = chart.findIndex((n) => n.measure >= fromBar);
     judge.current = new Judge(chart.slice(first.current), RULES[level]);
+    judge.current.floor = endless ? 1 : 0;
     setFailed(false);
     change("playing");
     synth.accompany(countIn, COUNT_IN * BEAT + 0.15, from).catch(unplayable);
-  }, [synth, level, fromBar, from, reset, change, unplayable]);
+  }, [synth, level, endless, fromBar, from, reset, change, unplayable]);
 
   const listen = useCallback(() => {
     reset();
@@ -200,5 +208,5 @@ export function usePerformance({ synth, live, setGauge }: Options) {
     return result === "WRONG" || result === "MISS" ? "fail" : "hit";
   }, [from]);
 
-  return { status, failed, level, setLevel, fromBar, setFromBar, barCount: BAR_COUNT, board, countdown, progress, start, listen, stop, pause, resume, press, markOf };
+  return { status, failed, level, setLevel, fromBar, setFromBar, barCount: BAR_COUNT, from, endless, setEndless, board, countdown, progress, start, listen, stop, pause, resume, press, markOf };
 }
