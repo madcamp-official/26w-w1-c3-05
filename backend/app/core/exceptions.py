@@ -1,6 +1,7 @@
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
 
 class AppException(Exception):
@@ -18,6 +19,16 @@ class AppException(Exception):
 
 
 def register_exception_handlers(app: FastAPI) -> None:
+    @app.exception_handler(SQLAlchemyError)
+    async def database_failure(request: Request, exc: SQLAlchemyError):
+        return JSONResponse(status_code=500, content=internal_error_response())
+
+    @app.exception_handler(OperationalError)
+    async def database_error(request: Request, exc: OperationalError):
+        return await app_exception_handler(
+            request, AppException(503, "SERVICE_UNAVAILABLE", "잠시 후 다시 시도해 주세요.")
+        )
+
     @app.exception_handler(AppException)
     async def app_exception_handler(
         request: Request, exc: AppException
@@ -61,6 +72,16 @@ def register_exception_handlers(app: FastAPI) -> None:
             message = "요청 필수값 또는 데이터 형식을 확인해 주세요."
             location = errors[0].get("loc", ()) if errors else ()
             field = str(location[-1]) if len(location) > 1 else None
+            if errors and request.url.path.startswith("/api/records") and (
+                location[0:1] == ("query",) or errors[0]["type"] not in ("missing", "extra_forbidden")
+            ):
+                field = str(location[1]) if len(location) > 1 else None
+                code = {
+                    "mode": "INVALID_MODE", "instrument": "INVALID_INSTRUMENT",
+                    "difficulty": "INVALID_DIFFICULTY", "chart_id": "INVALID_CHART",
+                    "judgments": "INVALID_JUDGMENTS", "page": "INVALID_PAGINATION",
+                    "size": "INVALID_PAGINATION",
+                }.get(field, code)
 
         return JSONResponse(
             status_code=status_code,
