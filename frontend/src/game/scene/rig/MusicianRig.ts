@@ -1,0 +1,188 @@
+import { type Bone, type Object3D, Quaternion, type SkinnedMesh, Vector3 } from "three";
+import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { applyLook, type Look } from "./appearance";
+import { type Limb, setWorldPos, setWorldQuat, solveTwoBone, hingeBasis, rotateWorld, worldPos } from "./boneMath";
+
+export type Side = "L" | "R";
+export type Finger = "Index" | "Middle" | "Ring" | "Pinky";
+export const FINGERS: Finger[] = ["Index", "Middle", "Ring", "Pinky"];
+
+/** 앉았을 때 엉덩이 관절 높이(m). 의자 높이에 맞춘 값 */
+const SEATED_HIP = 0.564;
+
+const X = new Vector3(1, 0, 0);
+
+/** Quaternius 정장 캐릭터(뼈 62개, 남녀 공통)를 다루는 리그. 악기별 연주 동작은 이 위에 얹는다. */
+export class MusicianRig {
+  readonly root: Object3D;
+  readonly arms: Record<Side, Limb>;
+  private readonly legs: Record<Side, Limb>;
+  private readonly hipHeight: number;
+  private readonly bones = new Map<string, Bone>();
+  private readonly rest = new Map<Bone, { p: Vector3; q: Quaternion }>();
+
+  constructor(source: Object3D, look: Look = { body: "man" }) {
+    this.root = clone(source);
+    this.root.traverse((o) => {
+      if ((o as Bone).isBone) this.bones.set(o.name, o as Bone);
+    });
+    this.root.updateMatrixWorld(true);
+    this.root.traverse((o) => {
+      const mesh = o as SkinnedMesh;
+      if (mesh.isSkinnedMesh) {
+        mesh.skeleton.pose(); // 파일의 기본 자세가 걷는 중이라 T포즈로 되돌린다
+        mesh.frustumCulled = false;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+      }
+    });
+    this.root.updateMatrixWorld(true);
+    applyLook(this.root, look);
+    this.root.updateMatrixWorld(true);
+    this.bones.forEach((b) => this.rest.set(b, { p: b.position.clone(), q: b.quaternion.clone() }));
+
+    const length = (from: string, to: string) => worldPos(this.bone(from)).distanceTo(worldPos(this.bone(to)));
+    const arm = (s: Side): Limb => ({
+      upper: this.bone(`UpperArm${s}`),
+      lower: this.bone(`LowerArm${s}`),
+      upperLength: length(`UpperArm${s}`, `LowerArm${s}`),
+      lowerLength: length(`LowerArm${s}`, `Wrist${s}`),
+      upperAxis: ["z", s === "L" ? -1 : 1],
+      lowerAxis: ["z", s === "L" ? -1 : 1],
+    });
+    const leg = (s: Side): Limb => ({
+      upper: this.bone(`UpperLeg${s}`),
+      lower: this.bone(`LowerLeg${s}`),
+      upperLength: length(`UpperLeg${s}`, `LowerLeg${s}`),
+      lowerLength: length(`LowerLeg${s}`, `Foot${s}`),
+      // 남녀 모델의 허벅지 뼈 축이 달라서, T포즈에서 몸의 오른쪽-왼쪽 방향과 나란한 축을 찾는다
+      upperAxis: this.sideAxis(this.bone(`UpperLeg${s}`)),
+      lowerAxis: ["x", 1],
+    });
+    this.arms = { L: arm("L"), R: arm("R") };
+    this.legs = { L: leg("L"), R: leg("R") };
+    this.hipHeight = this.root.worldToLocal(worldPos(this.bone("UpperLegL"))).y * this.root.scale.y;
+  }
+
+  bone(name: string) {
+    const b = this.bones.get(name);
+    if (!b) throw new Error(`뼈를 찾을 수 없음: ${name}`);
+    return b;
+  }
+
+  /** 매 프레임 기본 자세에서 다시 계산한다. 오차가 쌓이지 않는다. */
+  reset() {
+    this.rest.forEach(({ p, q }, b) => {
+      b.position.copy(p);
+      b.quaternion.copy(q);
+    });
+  }
+
+  /** 의자에 앉힌다. */
+  sit() {
+    this.plant(this.hipHeight - SEATED_HIP, { L: 0.44, R: 0.36 }, 0.17);
+  }
+
+  /** 세운다. 무릎이 완전히 펴지지 않게 아주 조금만 낮춘다. */
+  stand() {
+    this.plant(0.015, { L: 0.1, R: 0.03 }, 0.14);
+  }
+
+  /** 발을 바닥에 고정하고, 몸이 흔들리면 무릎이 따라가게 한다. */
+  private plant(drop: number, heelZ: Record<Side, number>, heelX: number) {
+    const body = this.bone("Body");
+    body.position.addScaledVector(this.localUp(body), -drop);
+    const q = this.root.getWorldQuaternion(new Quaternion());
+    const toWorld = (v: Vector3) => this.root.localToWorld(v.divideScalar(this.root.scale.x));
+    const hinge = X.clone().applyQuaternion(q);
+    for (const s of ["L", "R"] as const) {
+      const x = s === "L" ? 1 : -1;
+      const foot = this.bone(`Foot${s}`);
+      const heel = toWorld(new Vector3(heelX * x, 0.023, heelZ[s]));
+      const toe = new Vector3(0.22 * x, 0, 1).applyQuaternion(q);
+      setWorldPos(foot, heel);
+      setWorldQuat(foot, hingeBasis(toe, hinge, "x", 1));
+      const pole = new Vector3(0.12 * x, 0.6, 1).applyQuaternion(q);
+      solveTwoBone(this.legs[s], heel.clone().add(new Vector3(0, 0.03, 0)), pole);
+    }
+  }
+
+  /** 팔이 모자란 만큼만 어깨(쇄골)를 목표 쪽으로 내민다. */
+  reachShoulder(side: Side, target: Vector3, maxAngle: number) {
+    const arm = this.arms[side];
+    const length = (arm.upperLength + arm.lowerLength) * 0.985;
+    const clavicle = this.bone(`Shoulder${side}`);
+    const pivot = worldPos(clavicle);
+    const tip = worldPos(arm.upper).sub(pivot);
+    const full = new Quaternion().setFromUnitVectors(tip.clone().normalize(), target.clone().sub(pivot).normalize());
+    const angle = 2 * Math.acos(Math.min(1, Math.abs(full.w)));
+    const limit = angle > 0 ? Math.min(1, maxAngle / angle) : 0;
+    const gap = (k: number) => {
+      const q = new Quaternion().slerp(full, k);
+      return { q, short: pivot.clone().add(tip.clone().applyQuaternion(q)).distanceTo(target) - length };
+    };
+    if (gap(0).short <= 0) return;
+    let lo = 0;
+    let hi = limit;
+    for (let i = 0; i < 8; i++) {
+      const mid = (lo + hi) / 2;
+      if (gap(mid).short > 0) lo = mid;
+      else hi = mid;
+    }
+    rotateWorld(clavicle, gap(hi).q);
+  }
+
+  /** 손가락 마디 세 개를 굽힌다. 값은 라디안이고 클수록 많이 굽는다. */
+  curl(side: Side, finger: Finger, joints: [number, number, number], spread = 0) {
+    joints.forEach((angle, i) => {
+      const b = this.bone(`${finger}${i + 2}${side}`);
+      b.quaternion.multiply(new Quaternion().setFromAxisAngle(X, -angle));
+      if (i === 0 && spread) b.quaternion.multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), spread));
+    });
+  }
+
+  /** 손가락 끝을 target에 댄다. 지금 굽힌 모양에서 출발해 끝마디부터 조금씩 돌린다(CCD). */
+  touch(side: Side, finger: Finger, target: Vector3, iterations = 4) {
+    const tip = this.fingertip(side, finger);
+    for (let n = 0; n < iterations; n++) {
+      for (const i of [4, 3, 2]) {
+        const b = this.bone(`${finger}${i}${side}`);
+        const pivot = worldPos(b);
+        const from = worldPos(tip).sub(pivot).normalize();
+        const to = target.clone().sub(pivot).normalize();
+        rotateWorld(b, new Quaternion().setFromUnitVectors(from, to));
+      }
+    }
+    return worldPos(tip).distanceTo(target);
+  }
+
+  fingertip(side: Side, finger: Finger) {
+    const tip = this.bone(`${finger}4${side}`).children[0];
+    if (!tip) throw new Error(`손가락 끝을 찾을 수 없음: ${finger}${side}`);
+    return tip;
+  }
+
+  /** 엄지는 악기마다 대는 위치가 달라서, 마디별 월드 방향을 직접 지정한다. */
+  aimThumb(side: Side, directions: [Vector3, Vector3, Vector3]) {
+    directions.forEach((dir, i) => {
+      const b = this.bone(`Thumb${i + 1}${side}`);
+      const now = new Vector3(0, 1, 0).applyQuaternion(b.getWorldQuaternion(new Quaternion()));
+      rotateWorld(b, new Quaternion().setFromUnitVectors(now, dir.clone().normalize()));
+    });
+  }
+
+  private localUp(b: Bone) {
+    // 부모 뼈대의 배율이 100이라 월드 1m가 로컬 0.01이다
+    const parent = b.parent!;
+    parent.updateWorldMatrix(true, false);
+    const o = parent.worldToLocal(new Vector3(0, 0, 0));
+    return parent.worldToLocal(new Vector3(0, 1, 0)).sub(o);
+  }
+
+  private sideAxis(b: Bone): ["x" | "z", 1 | -1] {
+    const q = b.getWorldQuaternion(new Quaternion());
+    const x = X.clone().applyQuaternion(q).x;
+    if (Math.abs(x) > 0.7) return ["x", x > 0 ? 1 : -1];
+    return ["z", new Vector3(0, 0, 1).applyQuaternion(q).x > 0 ? 1 : -1];
+  }
+}
