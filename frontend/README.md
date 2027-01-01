@@ -1,4 +1,4 @@
-# 프론트엔드
+# MADchestra 프론트엔드
 
 React + Vite + TypeScript + React Three Fiber. 지금은 무대 배치와 단원 동작, 1인칭 바이올린 연주를 확인하는 3D 프로토타입만 있다.
 
