@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import { BAR_COUNT, BEAT, LINES, chart } from "../score/canonInC";
+import { keyNoteOf, keyOfPitch } from "../score/keys";
+import { Judge } from "./judge";
+import { RULES, gradeOf } from "./rules";
+
+const judge = (level: keyof typeof RULES = "normal") => new Judge(chart, RULES[level]);
+
+describe("캐논 악보", () => {
+  it("33마디가 모두 4박이고 줄 나눔이 빠짐없이 이어진다", () => {
+    expect(BAR_COUNT).toBe(33);
+    for (let bar = 1; bar <= BAR_COUNT; bar++) {
+      const notes = chart.filter((n) => n.measure === bar);
+      expect(notes.reduce((s, n) => s + n.duration, 0)).toBeCloseTo(4 * BEAT);
+    }
+    expect(LINES.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i))).toEqual(
+      Array.from({ length: BAR_COUNT }, (_, i) => i + 1),
+    );
+    expect(chart).toHaveLength(209);
+  });
+
+  it("높은 미와 낮은 미는 같은 D 키로 치고, 소리는 악보의 옥타브를 따른다", () => {
+    expect(keyOfPitch("E4")).toBe("D");
+    expect(keyOfPitch("E5")).toBe("D");
+    const both = chart.filter((n) => n.key === "D").map((n) => n.pitch);
+    expect(new Set(both)).toEqual(new Set(["E4", "E5"]));
+    expect(chart.every((n) => n.key && n.sounds[0].pitch === n.pitch)).toBe(true);
+  });
+
+  it("한글 입력 상태와 상관없이 자판 위치로 키를 읽는다", () => {
+    expect(keyNoteOf("KeyD")?.name).toBe("미");
+    expect(keyNoteOf("KeyG")).toBeNull();
+  });
+});
+
+describe("판정", () => {
+  it("시간 오차에 따라 PERFECT, GREAT, GOOD을 준다", () => {
+    const j = judge();
+    const at = (i: number, offset: number) => j.press(chart[i].key!, chart[i].startTime + offset)?.judgment;
+    expect(at(0, 0.05)).toBe("PERFECT");
+    expect(at(1, -0.1)).toBe("GREAT");
+    expect(at(2, 0.19)).toBe("GOOD");
+    expect(j.combo).toBe(3);
+  });
+
+  it("어려움은 판정 범위가 절반이다", () => {
+    expect(judge("hard").press(chart[0].key!, 0.05)?.judgment).toBe("GREAT");
+  });
+
+  it("다른 키는 WRONG이고, 그 음표에 MISS를 더하지 않는다", () => {
+    const j = judge();
+    expect(j.press("S", 0)?.judgment).toBe("WRONG");
+    expect(j.advance(0.5)).toBe(0);
+    expect(j.judgments).toEqual(["WRONG"]);
+    expect(j.gauge).toBe(65);
+  });
+
+  it("치지 않고 지나가면 MISS다", () => {
+    const j = judge();
+    expect(j.advance(chart[0].startTime + 0.19)).toBe(0);
+    expect(j.advance(chart[0].startTime + 0.21)).toBe(1);
+    expect(j.results[0]).toBe("MISS");
+  });
+
+  it("한 음표는 한 번만 판정하고, 구간 밖 입력은 인내심만 줄이며 콤보는 유지한다", () => {
+    const j = judge();
+    j.press(chart[0].key!, 0);
+    expect(j.press(chart[0].key!, 0.05)?.judgment).toBe("EXTRA");
+    expect(j.judgments).toHaveLength(1);
+    expect(j.combo).toBe(1);
+    expect(j.gauge).toBe(71 - 1.5);
+  });
+
+  it("곡 시작 전의 손풀기는 감점하지 않는다", () => {
+    const j = judge();
+    expect(j.press("A", -1)).toBeNull();
+    expect(j.gauge).toBe(70);
+  });
+
+  it("구간이 겹치면 가장 가까운 음표를 고른다", () => {
+    const close = chart.slice(0, 2).map((n, i) => ({ ...n, startTime: i * 0.15 }));
+    const j = new Judge(close, RULES.normal);
+    expect(j.press(close[1].key!, 0.13)).toMatchObject({ judgment: "PERFECT", index: 1 });
+  });
+
+  it("모두 PERFECT면 100,000점 S등급이다", () => {
+    const j = judge();
+    for (const n of chart) j.press(n.key!, n.startTime);
+    expect(j.done).toBe(true);
+    expect(j.score).toBe(100000);
+    expect(gradeOf(j.score)).toBe("S");
+    expect(j.gauge).toBe(100);
+    expect(j.maxCombo).toBe(chart.length);
+  });
+
+  it("인내심이 0이 되면 그 뒤는 판정하지 않는다", () => {
+    const j = judge();
+    j.advance(1000);
+    expect(j.over).toBe(true);
+    expect(j.counts.MISS).toBe(12); // 70 ÷ 6
+    expect(j.press("A", 1000)).toBeNull();
+  });
+});

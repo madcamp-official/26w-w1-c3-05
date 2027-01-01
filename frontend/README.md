@@ -1,6 +1,6 @@
 # 프론트엔드
 
-React + Vite + TypeScript + React Three Fiber. 지금은 무대 배치와 단원 동작, 1인칭 바이올린 연주를 확인하는 3D 프로토타입만 있다.
+React + Vite + TypeScript + React Three Fiber. 지금은 3D 공연장에서 바이올린으로 캐논 전곡을 연주하고 판정까지 받는 프로토타입이다.
 
 ## 실행
 
@@ -8,13 +8,19 @@ React + Vite + TypeScript + React Three Fiber. 지금은 무대 배치와 단원
 cd frontend
 npm install
 npm run dev     # http://localhost:5173
-npm test        # 손이 악기에 닿는지, 모든 자리가 화면에 들어오는지 검사
+npm test        # 악보와 판정, 손이 악기에 닿는지, 모든 자리가 화면에 들어오는지 검사
 npm run build
 ```
 
 `?t=13.2&gauge=10&view=top&violins=8`처럼 주소에 값을 붙이면 특정 순간의 자세를 고정해서 볼 수 있다. `?cast=1`은 단원 외모를 한 화면에서 비교하고, `&back=1`을 더하면 뒷모습을 보여준다. `?stats=1`은 탭 제목에 그리기 호출 수를 보여준다.
 
-A S D F J K L을 한 번 치면 도~시를 연주한다. 누른 순간만 쓰고, 음 길이는 키를 얼마나 누르는지와 상관없이 정해진다.
+## 연주
+
+- Space로 시작한다. 네 박을 센 뒤 첫 음이 나온다. ESC는 일시정지다.
+- A S D F J K L이 도~시다. 옥타브는 따지지 않는다. 같은 D 키를 쳐도 악보에 높은 미가 있으면 높은 미가 난다.
+- 누른 순간만 판정하고, 음 길이는 악보를 따른다. 곡 밖에서 치면 가운데 옥타브가 난다.
+- 판정 범위, 인내심 증감, 점수, 등급은 `src/game/judgment/rules.ts`에 모여 있고 `docs/planning/기능명세서.md`를 따른다.
+- 서버 저장은 아직 연결하지 않았다. 보낼 판정 배열은 `Judge.judgments`에 쌓인다.
 
 ## 3D 코드 구조
 
@@ -22,7 +28,12 @@ A S D F J K L을 한 번 치면 도~시를 연주한다. 누른 순간만 쓰고
 |---|---|
 | `src/game/scene/rig/MusicianRig.ts` | 모든 단원이 함께 쓰는 뼈대. 앉기, 서기, 팔 IK, 손가락 |
 | `src/game/scene/rig/appearance.ts` | 머리 모양, 수염, 안경, 나비넥타이, 얼굴형, 키 |
+| `src/game/score/canonInC.ts` | 캐논 33마디의 음표 데이터와 빠르기(♩=66), 줄 나눔 |
 | `src/game/score/keys.ts` | 일곱 키의 음과 바이올린 운지 |
+| `src/game/score/backing.ts` | 박자를 잡아 주는 임시 반주 |
+| `src/game/judgment/` | 판정과 점수 계산. 화면이나 소리와 분리돼 있다 |
+| `src/game/usePerformance.ts` | 시작, 키 입력, 일시정지, 종료 흐름 |
+| `src/components/ScoreSheet.tsx` | VexFlow로 그리는 두 줄 악보와 판정선 |
 | `src/game/scene/rig/ViolinPlayer.ts` | 바이올린 연주 동작. 단원은 악보로, 나(`self`)는 키 입력으로 움직인다. 다른 악기는 이 파일처럼 하나씩 추가한다 |
 | `src/game/scene/rig/StandInPlayer.ts` | 배치용 임시 연주자(플루트, 피아노, 마림바, 팀파니, 지휘자). 악기별 클래스가 완성되면 하나씩 바꾼다 |
 | `src/game/scene/rig/posture.ts` | 상체 흔들림과 쳐다보기. 모든 연주자가 함께 쓴다 |
@@ -30,7 +41,6 @@ A S D F J K L을 한 번 치면 도~시를 연주한다. 누른 순간만 쓰고
 | `src/game/scene/rig/bowing.ts` | 음표 데이터를 활 움직임과 운지로 바꾼다 |
 | `src/game/scene/rig/gaze.ts` | 인내심 구간별 시선 규칙 |
 | `src/game/scene/props/` | 코드로 만든 악기, 의자, 보면대, 공연장과 객석 |
-| `src/game/score/canonDemo.ts` | 동작 확인용 임시 악보 |
 | `src/game/audio/violinSynth.ts` | 싱크 확인용 임시 음색 |
 
 ## 에셋 출처

@@ -1,0 +1,93 @@
+import type { Note, NoteKey } from "../score/types";
+import { type Judgment, type Rules, START_GAUGE, WEIGHT } from "./rules";
+
+export type Hit = { judgment: Judgment; index: number; offset: number } | { judgment: "EXTRA" };
+
+/** 공연 한 번의 판정 상태. 시간은 모두 악보 시각(초)이고, 화면이나 소리는 다루지 않는다. */
+export class Judge {
+  /** 음표 순서대로의 판정. 아직이면 null */
+  readonly results: (Judgment | null)[];
+  /** 판정이 난 순서대로. 서버에 보낼 배열이다 */
+  readonly judgments: Judgment[] = [];
+  readonly counts: Record<Judgment, number> = { PERFECT: 0, GREAT: 0, GOOD: 0, WRONG: 0, MISS: 0 };
+  gauge = START_GAUGE;
+  combo = 0;
+  maxCombo = 0;
+  extraHits = 0;
+  /** 이 번호보다 앞의 음표는 모두 판정이 끝났다 */
+  private first = 0;
+
+  constructor(private readonly notes: Note[], private readonly rules: Rules) {
+    this.results = notes.map(() => null);
+  }
+
+  get over() {
+    return this.gauge <= 0;
+  }
+
+  get done() {
+    return this.judgments.length === this.notes.length;
+  }
+
+  /** 100,000점 만점. 마지막에 한 번만 반올림한다 */
+  get score() {
+    const sum = (Object.keys(WEIGHT) as Judgment[]).reduce((s, j) => s + this.counts[j] * WEIGHT[j], 0);
+    return Math.round((100000 * sum) / this.notes.length);
+  }
+
+  /** 판정 구간이 지나간 음표를 MISS로 처리하고, 새로 처리한 개수를 돌려준다. */
+  advance(time: number) {
+    let missed = 0;
+    while (!this.over && this.first < this.notes.length) {
+      if (this.results[this.first] === null) {
+        if (time <= this.notes[this.first].startTime + this.rules.window.GOOD) break;
+        this.record(this.first, "MISS");
+        missed++;
+      }
+      this.first++;
+    }
+    return missed;
+  }
+
+  /** 키를 누른 순간만 본다. 게임 오버 뒤이거나 곡 시작 전의 손풀기면 null */
+  press(key: NoteKey, time: number): Hit | null {
+    this.advance(time);
+    if (this.over || this.done) return null;
+    const { window } = this.rules;
+    // 구간이 겹치면 누른 시점에 가장 가까운 미판정 음표를 고른다
+    let index = -1;
+    let offset = Infinity;
+    for (let i = this.first; i < this.notes.length; i++) {
+      const diff = time - this.notes[i].startTime;
+      if (diff < -window.GOOD) break;
+      if (this.results[i] === null && Math.abs(diff) <= window.GOOD && Math.abs(diff) < Math.abs(offset)) {
+        index = i;
+        offset = diff;
+      }
+    }
+    if (index < 0) {
+      if (time < this.notes[0].startTime - window.GOOD) return null;
+      this.extraHits++;
+      this.change(this.rules.extra);
+      return { judgment: "EXTRA" };
+    }
+    const miss = Math.abs(offset);
+    const judgment: Judgment =
+      key !== this.notes[index].key ? "WRONG" : miss <= window.PERFECT ? "PERFECT" : miss <= window.GREAT ? "GREAT" : "GOOD";
+    this.record(index, judgment);
+    return { judgment, index, offset };
+  }
+
+  private record(index: number, judgment: Judgment) {
+    this.results[index] = judgment;
+    this.judgments.push(judgment);
+    this.counts[judgment]++;
+    this.combo = judgment === "WRONG" || judgment === "MISS" ? 0 : this.combo + 1;
+    this.maxCombo = Math.max(this.maxCombo, this.combo);
+    this.change(this.rules.gauge[judgment]);
+  }
+
+  private change(by: number) {
+    this.gauge = Math.min(100, Math.max(0, this.gauge + by));
+  }
+}

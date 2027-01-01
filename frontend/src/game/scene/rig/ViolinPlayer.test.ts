@@ -3,7 +3,7 @@ import { MY_HOLD, MY_LOOK } from "../layout";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Note } from "../../score/types";
 import { KEY_NOTES } from "../../score/keys";
-import { DEMO_BPM, DEMO_LENGTH, canonDemo } from "../../score/canonDemo";
+import { BPM, CHART_LENGTH, chart } from "../../score/canonInC";
 import { loadModel } from "../testModels";
 import { BOW_MAX, BOW_MIN, fingeringOf, planBowing, strokeAt } from "./bowing";
 import type { PlayerInput } from "./posture";
@@ -17,14 +17,14 @@ beforeAll(async () => {
 });
 
 function seated(body: "man" | "woman" = "man", height = 1) {
-  const player = new ViolinPlayer(source[body], canonDemo, 0, { body, height });
+  const player = new ViolinPlayer(source[body], chart, 0, { body, height });
   player.object.position.set(0.95, 0, 1.75);
   player.object.rotation.y = (-62 * Math.PI) / 180;
   return player;
 }
 
 const input = (over: Partial<PlayerInput>): PlayerInput => ({
-  songTime: null, clock: 0, dt: 1 / 60, gauge: 70, bpm: DEMO_BPM, watcher: WATCHER, glanceUntil: -1, manual: null, ...over,
+  songTime: null, clock: 0, dt: 1 / 60, gauge: 70, bpm: BPM, watcher: WATCHER, glanceUntil: -1, manual: null, ...over,
 });
 
 /** 얼굴 정면과 사용자 방향 사이의 각도(도) */
@@ -37,8 +37,8 @@ function faceAngle(player: ViolinPlayer) {
 
 describe("활 계획", () => {
   it("음표마다 방향을 바꾸고 팔이 닿는 범위를 벗어나지 않는다", () => {
-    const strokes = planBowing(canonDemo);
-    expect(strokes).toHaveLength(canonDemo.length);
+    const strokes = planBowing(chart);
+    expect(strokes).toHaveLength(chart.length);
     for (const [i, s] of strokes.entries()) {
       for (const at of [s.from, s.to]) {
         expect(at).toBeGreaterThanOrEqual(BOW_MIN);
@@ -50,10 +50,10 @@ describe("활 계획", () => {
   });
 
   it("쉬는 구간과 곡이 끝난 뒤에는 활 동작이 없다", () => {
-    const strokes = planBowing(canonDemo);
+    const strokes = planBowing(chart);
     expect(strokeAt(strokes, -0.1)).toBeNull();
-    expect(strokeAt(strokes, 0)?.note.pitch).toBe("F#5");
-    expect(strokeAt(strokes, DEMO_LENGTH + 0.1)).toBeNull();
+    expect(strokeAt(strokes, 0)?.note.pitch).toBe("C5");
+    expect(strokeAt(strokes, CHART_LENGTH + 0.1)).toBeNull();
   });
 });
 
@@ -65,10 +65,10 @@ describe("바이올린 단원", () => {
     [10, "woman", 0.96],
   ] as const)("인내심 %i, %s, 키 %f배: 곡 내내 두 손이 악기에 붙어 있고 손가락이 줄에 닿는다", (gauge, body, height) => {
     const player = seated(body, height);
-    const strokes = planBowing(canonDemo);
+    const strokes = planBowing(chart);
     const worst = { L: 0, R: 0 };
     let pressed = 0;
-    for (let t = 0; t < DEMO_LENGTH; t += 1 / 60) {
+    for (let t = 0; t < CHART_LENGTH; t += 1 / 60) {
       player.update(input({ songTime: t, clock: t, gauge }));
       const stroke = strokeAt(strokes, t)!;
       const { finger } = fingeringOf(stroke.note.pitch);
@@ -136,6 +136,15 @@ describe("내 바이올린", () => {
     },
   );
 
+  it.each([...new Set(chart.map((n) => n.pitch))])("악보의 %s도 내 손이 닿는다", (pitch) => {
+    const player = mine();
+    const fingering = fingeringOf(pitch);
+    for (let t = 0; t < 0.5; t += 1 / 60) player.update(input({ clock: t, manual: { fingering, at: 0, duration: 10 } }));
+    if (fingering.finger > 0) expect(player.fingerError[fingering.finger - 1]).toBeLessThan(0.004);
+    expect(player.reachError.L).toBeLessThan(0.005);
+    expect(player.reachError.R).toBeLessThan(0.005);
+  });
+
   it("일곱 키의 왼손 모양이 모두 다르다", () => {
     const shapes = KEY_NOTES.map((_, i) => {
       const player = mine();
@@ -166,7 +175,7 @@ describe("내 바이올린", () => {
 
   it("음이 끝나도 다음 음까지 손가락을 짚고 있다", () => {
     const player = mine();
-    const note = { fingering: KEY_NOTES[2].fingering, at: 0, duration: 0.3 };
+    const note = { fingering: KEY_NOTES[3].fingering, at: 0, duration: 0.3 };
     for (let t = 0; t < 2; t += 1 / 60) player.update(input({ clock: t, manual: note }));
     const pressed = tips(player);
     const rest = mine();

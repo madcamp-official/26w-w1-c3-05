@@ -6,9 +6,9 @@ export type Fingering = { string: 0 | 1 | 2 | 3; finger: 0 | 1 | 2 | 3 | 4 };
 /** 바이올린 1포지션 운지. string 0=G, 1=D, 2=A, 3=E / finger 0=개방현 */
 const FINGERING: Record<string, Fingering> = {
   G3: { string: 0, finger: 0 }, A3: { string: 0, finger: 1 }, B3: { string: 0, finger: 2 }, "C#4": { string: 0, finger: 3 },
-  D4: { string: 1, finger: 0 }, E4: { string: 1, finger: 1 }, "F#4": { string: 1, finger: 2 }, G4: { string: 1, finger: 3 },
-  A4: { string: 2, finger: 0 }, B4: { string: 2, finger: 1 }, "C#5": { string: 2, finger: 2 }, D5: { string: 2, finger: 3 },
-  E5: { string: 3, finger: 0 }, "F#5": { string: 3, finger: 1 }, G5: { string: 3, finger: 2 }, A5: { string: 3, finger: 3 }, B5: { string: 3, finger: 4 },
+  C4: { string: 0, finger: 3 }, D4: { string: 1, finger: 0 }, E4: { string: 1, finger: 1 }, F4: { string: 1, finger: 2 }, "F#4": { string: 1, finger: 2 }, G4: { string: 1, finger: 3 },
+  A4: { string: 2, finger: 0 }, B4: { string: 2, finger: 1 }, C5: { string: 2, finger: 2 }, "C#5": { string: 2, finger: 2 }, D5: { string: 2, finger: 3 },
+  E5: { string: 3, finger: 0 }, F5: { string: 3, finger: 1 }, "F#5": { string: 3, finger: 1 }, G5: { string: 3, finger: 2 }, A5: { string: 3, finger: 3 }, B5: { string: 3, finger: 4 },
 };
 
 export const fingeringOf = (pitch: string): Fingering => FINGERING[pitch] ?? { string: 2, finger: 0 };

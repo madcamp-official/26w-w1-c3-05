@@ -102,25 +102,6 @@ body {
   background: #e3b258;
   color: #24100c;
 }
-.panel .check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.panel .check input {
-  width: 16px;
-  height: 16px;
-}
-.guide {
-  position: absolute;
-  inset: 70% 0 0;
-  border-top: 2px dashed #e3b258;
-  background: rgb(243 234 214 / 0.8);
-  color: #24100c;
-  font-size: 14px;
-  padding: 10px 16px;
-  pointer-events: none;
-}
 .cast {
   position: absolute;
   inset: 0;
@@ -133,4 +114,208 @@ body {
   text-align: center;
   font-size: 13px;
   pointer-events: none;
+}
+.hud {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 8px 20px;
+  min-width: 190px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: rgb(24 11 12 / 0.86);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.hud div {
+  display: grid;
+}
+.hud b {
+  font-size: 22px;
+}
+.hud .patience {
+  grid-column: 1 / -1;
+  gap: 4px;
+}
+.hud meter {
+  width: 100%;
+  height: 10px;
+}
+.sheet {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(880px, calc(100vw - 32px));
+  border-radius: 10px;
+  background: rgb(248 241 225 / 0.95);
+  color: #24100c;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.45);
+}
+.sheet header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 16px 0;
+  font-size: 13px;
+}
+.sheet header b {
+  font-family: "Academico", Georgia, serif;
+  font-size: 18px;
+}
+.sheet .progress {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.stage {
+  position: relative;
+  min-height: 180px;
+  padding: 0 8px;
+}
+.score .cursor {
+  stroke: #c2410c;
+  stroke-width: 2;
+  opacity: 0.8;
+}
+.score .hint {
+  display: none;
+  fill: #7a5c48;
+  font: 11px system-ui, sans-serif;
+}
+.score.hints .hint {
+  display: inline;
+}
+.score .dynamic {
+  fill: #24100c;
+  font: italic bold 15px "Academico", Georgia, serif;
+}
+.score .tempo {
+  fill: #24100c;
+  font: bold 13px "Academico", Georgia, serif;
+}
+.score .measure-no {
+  fill: #24100c;
+  font: italic 11px "Academico", Georgia, serif;
+}
+.score .hit,
+.score .hit * {
+  fill: #1d4ed8;
+  stroke: #1d4ed8;
+}
+.score .fail,
+.score .fail * {
+  fill: #c81e1e;
+  stroke: #c81e1e;
+}
+.countdown {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 88px;
+  font-weight: 800;
+  color: #c2410c;
+  pointer-events: none;
+}
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  background: rgb(248 241 225 / 0.94);
+  text-align: center;
+}
+.overlay h2,
+.overlay p {
+  margin: 0;
+}
+.overlay .result b {
+  font-size: 30px;
+}
+.sheet footer,
+.overlay .actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+}
+.sheet footer {
+  padding: 6px 12px 10px;
+  font-size: 14px;
+}
+.sheet footer.tip {
+  font-size: 12px;
+  color: #7a5c48;
+}
+.sheet label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sheet button,
+.sheet select {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid #a8825f;
+  border-radius: 6px;
+  background: #fffaf0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.sheet button.primary {
+  background: #e3b258;
+  border-color: #e3b258;
+  font-weight: 700;
+}
+.sheet button:focus-visible,
+.sheet select:focus-visible,
+.sheet input:focus-visible {
+  outline: 2px solid #c2410c;
+  outline-offset: 2px;
+}
+.judgment {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin: 10px 0 0;
+  text-align: center;
+  font-size: 34px;
+  text-shadow: 0 2px 10px #000;
+  pointer-events: none;
+}
+.judgment b {
+  display: inline-block;
+  color: #f6e9d2;
+  animation: pop 0.18s ease-out;
+}
+.judgment [data-judgment="PERFECT"] {
+  color: #ffd76a;
+}
+.judgment [data-judgment="GREAT"] {
+  color: #7ee0a1;
+}
+.judgment [data-judgment="GOOD"] {
+  color: #86c5ff;
+}
+.judgment [data-judgment="WRONG"],
+.judgment [data-judgment="MISS"] {
+  color: #ff7a6b;
+}
+@keyframes pop {
+  from {
+    transform: scale(1.35);
+    opacity: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .judgment b {
+    animation: none;
+  }
 }
