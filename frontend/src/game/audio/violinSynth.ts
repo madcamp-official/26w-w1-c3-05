@@ -20,6 +20,8 @@ export class ViolinSynth {
   private origin: number | null = null;
   private timers: number[] = [];
   private session = 0;
+  private holdToken = 0;
+  private held: { osc: OscillatorNode; vib: OscillatorNode; gain: GainNode; at: number } | null = null;
 
   private ensure() {
     if (!this.ctx) {
@@ -57,10 +59,46 @@ export class ViolinSynth {
     this.origin = null;
   }
 
-  async pluck(pitch: string, duration = 0.45) {
-    const { ctx } = this.ensure();
+  /** 키를 누르는 동안 이어지는 음. 한 번에 한 음만 낸다. */
+  async hold(pitch: string) {
+    const { ctx, master } = this.ensure();
+    this.release();
+    const token = ++this.holdToken;
     await ctx.resume();
-    this.voice(pitch, ctx.currentTime, duration);
+    if (token !== this.holdToken) return; // 소리를 준비하는 사이에 키를 뗀 경우
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.value = pitchToHz(pitch);
+    const vib = ctx.createOscillator();
+    vib.frequency.value = 5.5;
+    const depth = ctx.createGain();
+    depth.gain.setValueAtTime(0, t + 0.25);
+    depth.gain.linearRampToValueAtTime(osc.frequency.value * 0.006, t + 0.6);
+    vib.connect(depth).connect(osc.frequency);
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 3200;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(0.75, t + 0.035);
+    osc.connect(filter).connect(gain).connect(master);
+    osc.start(t);
+    vib.start(t);
+    this.held = { osc, vib, gain, at: t };
+  }
+
+  release() {
+    this.holdToken++;
+    if (!this.held || !this.ctx) return;
+    const { osc, vib, gain, at } = this.held;
+    const t = Math.max(this.ctx.currentTime, at + 0.16);
+    gain.gain.cancelScheduledValues(Math.max(t, at + 0.035));
+    gain.gain.setValueAtTime(0.75, t);
+    gain.gain.linearRampToValueAtTime(0, t + 0.09);
+    osc.stop(t + 0.1);
+    vib.stop(t + 0.1);
+    this.held = null;
   }
 
   /** 활이 긁히는 실수음 */

@@ -1,9 +1,9 @@
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
-import { type RefObject, useMemo } from "react";
+import { type RefObject, useEffect, useMemo } from "react";
 import { Vector3 } from "three";
 import { DEMO_BPM, canonDemo } from "../score/canonDemo";
-import { MY_EYE, type Seat } from "./layout";
+import { MY_EYE, MY_HOLD, MY_LOOK, MY_BODY, type Seat } from "./layout";
 import { createMarimba, createPiano, createTimpani } from "./props/instrumentBlockout";
 import { Chair, MusicStand } from "./props/stageProps";
 import type { PlayerInput } from "./rig/posture";
@@ -17,7 +17,7 @@ export type Live = Pick<PlayerInput, "songTime" | "clock" | "gauge" | "glanceUnt
 
 const INSTRUMENT = { piano: createPiano, marimba: createMarimba, timpani: createTimpani } as const;
 
-export function Musician({ seat, live, solo }: { seat: Seat; live: RefObject<Live>; solo?: boolean }) {
+export function Musician({ seat, live }: { seat: Seat; live: RefObject<Live> }) {
   const { scene } = useGLTF(MODEL[seat.look.body]);
   const player = useMemo(
     () => (seat.role === "violin" ? new ViolinPlayer(scene, canonDemo, seat.phase, seat.look) : new StandInPlayer(scene, seat.role, seat.phase, seat.look)),
@@ -27,7 +27,7 @@ export function Musician({ seat, live, solo }: { seat: Seat; live: RefObject<Liv
   const watcher = useMemo(() => new Vector3(...MY_EYE), []);
   useFrame((_, delta) => {
     const s = live.current;
-    player.update({ ...s, manual: solo ? s.manual : null, dt: Math.min(delta, 0.05), bpm: DEMO_BPM, watcher });
+    player.update({ ...s, dt: Math.min(delta, 0.05), bpm: DEMO_BPM, watcher });
   });
   const seated = seat.role === "violin" || seat.role === "flute";
   return (
@@ -37,6 +37,21 @@ export function Musician({ seat, live, solo }: { seat: Seat; live: RefObject<Liv
       {seated && <Chair />}
       {seated && <MusicStand position={[0.1, 0, 0.92]} rotation={[0, 0.1, 0]} height={0.78} />}
       {seat.role === "conductor" && <MusicStand position={[0, -seat.position[1], 0.72]} height={0.95} />}
+    </group>
+  );
+}
+
+/** 내 몸. 내 자리 시점에서는 팔과 악기만, 다른 시점에서는 온몸이 보인다. */
+export function Me({ live, firstPerson }: { live: RefObject<Live>; firstPerson: boolean }) {
+  const { scene } = useGLTF(MODEL[MY_LOOK.body]);
+  const player = useMemo(() => new ViolinPlayer(scene, [], 0.5, MY_LOOK, { self: true, hold: MY_HOLD }), [scene]);
+  const watcher = useMemo(() => new Vector3(...MY_EYE), []);
+  useEffect(() => player.setFirstPerson(firstPerson), [player, firstPerson]);
+  // 카메라 움직임보다 먼저 갱신해야 한 프레임 밀리지 않는다
+  useFrame((_, delta) => player.update({ ...live.current, dt: Math.min(delta, 0.05), bpm: DEMO_BPM, watcher }));
+  return (
+    <group position={MY_BODY}>
+      <primitive object={player.object} />
     </group>
   );
 }

@@ -1,5 +1,8 @@
-import { Quaternion, type Object3D, Vector3 } from "three";
+import { Quaternion, type Object3D, type SkinnedMesh, Vector3 } from "three";
+import { MY_HOLD, MY_LOOK } from "../layout";
 import { beforeAll, describe, expect, it } from "vitest";
+import type { Note } from "../../score/types";
+import { KEY_NOTES } from "../../score/keys";
 import { DEMO_BPM, DEMO_LENGTH, canonDemo } from "../../score/canonDemo";
 import { loadModel } from "../testModels";
 import { BOW_MAX, BOW_MIN, fingeringOf, planBowing, strokeAt } from "./bowing";
@@ -79,8 +82,9 @@ describe("바이올린 단원", () => {
   });
 
   it("새끼손가락을 쓰는 음도 줄에 닿는다", () => {
-    const player = seated();
-    for (let t = 0; t < 0.5; t += 1 / 60) player.update(input({ clock: t, manual: { pitch: "B5", at: 0 } }));
+    const high: Note = { noteId: 0, key: "K", pitch: "B5", sounds: [], startTime: 0, duration: 1, measure: 1, isRest: false };
+    const player = new ViolinPlayer(source.man, [high]);
+    for (let t = 0; t < 0.5; t += 1 / 60) player.update(input({ clock: t, songTime: t }));
     expect(player.fingerError[3]).toBeLessThan(0.004);
     expect(player.reachError.L).toBeLessThan(0.005);
   });
@@ -95,5 +99,67 @@ describe("바이올린 단원", () => {
     expect(faceAngle(player)).toBeGreaterThan(60);
     expect(run(1, 2)).toBeLessThan(12);
     expect(run(3, 6)).toBeGreaterThan(60);
+  });
+});
+
+describe("내 바이올린", () => {
+  const mine = () => new ViolinPlayer(source[MY_LOOK.body], [], 0, MY_LOOK, { self: true, hold: MY_HOLD });
+  const press = (player: ViolinPlayer, i: number, seconds = 0.5) => {
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      player.update(input({ clock: t, manual: { fingering: KEY_NOTES[i].fingering, at: 0, releasedAt: null } }));
+    }
+  };
+  const tips = (player: ViolinPlayer) =>
+    ["Index", "Middle", "Ring", "Pinky"].map((f) => player.object.getObjectByName(`${f}4L`)!.children[0].getWorldPosition(new Vector3()));
+
+  it.each(KEY_NOTES.map((n, i) => [n.key, n.name, i] as const))("%s(%s): 짚는 손가락이 줄에 닿고 두 손이 악기에 붙어 있다", (_key, _name, i) => {
+    const player = mine();
+    press(player, i);
+    const { finger } = KEY_NOTES[i].fingering;
+    if (finger > 0) expect(player.fingerError[finger - 1]).toBeLessThan(0.004);
+    expect(player.reachError.L).toBeLessThan(0.005);
+    expect(player.reachError.R).toBeLessThan(0.005);
+  });
+
+  it("일곱 키의 왼손 모양이 모두 다르다", () => {
+    const shapes = KEY_NOTES.map((_, i) => {
+      const player = mine();
+      press(player, i);
+      return tips(player);
+    });
+    for (const [i, a] of shapes.entries()) {
+      for (const b of shapes.slice(i + 1)) {
+        expect(Math.max(...a.map((p, f) => p.distanceTo(b[f])))).toBeGreaterThan(0.006);
+      }
+    }
+  });
+
+  it("길게 눌러도 활이 범위를 벗어나지 않고, 떼면 활이 줄에서 뜬다", () => {
+    const player = mine();
+    const bow = () => player.object.children[2].getWorldPosition(new Vector3());
+    press(player, 1, 6);
+    expect(player.reachError.R).toBeLessThan(0.005);
+    const on = bow();
+    const note = { fingering: KEY_NOTES[1].fingering, at: 0, releasedAt: 6 };
+    for (let t = 6; t < 7; t += 1 / 60) player.update(input({ clock: t, manual: note }));
+    expect(bow().y - on.y).toBeGreaterThan(0.01);
+  });
+
+  it("1인칭에서는 팔만 남고, 다른 시점으로 가면 온몸이 돌아온다", () => {
+    const player = mine();
+    const visible = () => {
+      let triangles = 0;
+      player.object.children[0].traverse((o) => {
+        const mesh = o as SkinnedMesh;
+        if (mesh.isSkinnedMesh && mesh.visible) triangles += (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) / 3;
+      });
+      return triangles;
+    };
+    const full = visible();
+    player.setFirstPerson(true);
+    expect(visible()).toBeGreaterThan(500);
+    expect(visible()).toBeLessThan(full * 0.6);
+    player.setFirstPerson(false);
+    expect(visible()).toBe(full);
   });
 });

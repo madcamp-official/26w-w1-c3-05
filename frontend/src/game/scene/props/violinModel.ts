@@ -18,9 +18,9 @@ export const VIOLIN = {
 } as const;
 
 const RIB = 0.03;
-const varnish = new MeshStandardMaterial({ color: "#6b3a17", roughness: 0.32 });
-const sides = new MeshStandardMaterial({ color: "#4a2510", roughness: 0.4 });
-const ebony = new MeshStandardMaterial({ color: "#1a1513", roughness: 0.4 });
+const varnish = new MeshStandardMaterial({ color: "#6b3a17", roughness: 0.55 });
+const sides = new MeshStandardMaterial({ color: "#4a2510", roughness: 0.6 });
+const ebony = new MeshStandardMaterial({ color: "#1a1513", roughness: 0.85 });
 const maple = new MeshStandardMaterial({ color: "#8a5228", roughness: 0.5 });
 const steel = new MeshStandardMaterial({ color: "#d8d4c8", roughness: 0.3, metalness: 0.6 });
 const hair = new MeshStandardMaterial({ color: "#f2ead8", roughness: 0.8 });

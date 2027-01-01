@@ -1,5 +1,6 @@
 import { MathUtils, type Object3D, Quaternion, Vector3 } from "three";
 import { damp, rotateWorld, smoothstep, worldPos, worldQuat } from "./boneMath";
+import type { Fingering } from "./bowing";
 import { type Mood, stareAmount } from "./gaze";
 import type { MusicianRig } from "./MusicianRig";
 
@@ -15,9 +16,12 @@ export type PlayerInput = {
   watcher: Vector3;
   /** 실수 직후 잠깐 쳐다보게 할 시각(clock 기준) */
   glanceUntil: number;
-  /** 키를 직접 눌렀을 때의 음 */
-  manual: { pitch: string; at: number } | null;
+  /** 사용자가 키로 낸 음. 내 악기만 쓴다 */
+  manual: ManualNote | null;
 };
+
+/** at과 releasedAt은 clock 기준. 누르고 있는 동안 releasedAt은 null */
+export type ManualNote = { fingering: Fingering; at: number; releasedAt: number | null };
 
 const deg = MathUtils.degToRad;
 const UP = new Vector3(0, 1, 0);

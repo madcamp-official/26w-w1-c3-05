@@ -3,12 +3,12 @@ import { OrbitControls } from "@react-three/drei";
 import { type RefObject, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Object3D, type PerspectiveCamera, Vector3 } from "three";
 import { ViolinSynth } from "../game/audio/violinSynth";
-import { type Live, Musician } from "../game/scene/Ensemble";
+import { type Live, Me, Musician } from "../game/scene/Ensemble";
 import { CONDUCTOR, MY_EYE, OTHER_SEATS, violinSeats } from "../game/scene/layout";
 import { Hall } from "../game/scene/props/Hall";
 import { MOOD_LABEL, moodOf } from "../game/scene/rig/gaze";
 import { DEMO_LENGTH, canonDemo } from "../game/score/canonDemo";
-import type { NoteKey } from "../game/score/types";
+import { KEY_NOTES, keyNoteOf } from "../game/score/keys";
 import "./ScenePrototype.css";
 
 type Vec3 = [number, number, number];
@@ -18,16 +18,6 @@ const VIEWS: Record<View, { label: string; at: Vec3; to: Vec3; fov: number }> = 
   conductor: { label: "지휘자", at: [0, 1.95, CONDUCTOR[2] + 0.6], to: [0, 0.95, 1.6], fov: 72 },
   top: { label: "위에서", at: [0, 11, 2.3], to: [0, 0, 2.4], fov: 50 },
   violin: { label: "바이올린", at: [0.35, 1.5, 3.75], to: [1.1, 1.05, 2.85], fov: 50 },
-};
-
-const KEYS: Record<string, { key: NoteKey; name: string; pitch: string }> = {
-  a: { key: "A", name: "도", pitch: "D5" },
-  s: { key: "S", name: "레", pitch: "E5" },
-  d: { key: "D", name: "미", pitch: "F#4" },
-  f: { key: "F", name: "파", pitch: "G4" },
-  j: { key: "J", name: "솔", pitch: "A4" },
-  k: { key: "K", name: "라", pitch: "B4" },
-  l: { key: "L", name: "시", pitch: "C#5" },
 };
 
 // 개발 중 특정 순간을 고정해서 볼 때 쓴다. 예: ?t=3.2&gauge=10&view=top&violins=8
@@ -68,7 +58,7 @@ function Lights() {
         shadow-normalBias={0.015}
       />
       {/* 지휘자와 단원 얼굴 쪽을 채우는 빛 */}
-      <spotLight position={[1.5, 4.5, -2.5]} target={target} angle={0.7} penumbra={1} intensity={75} color="#ffd7a8" />
+      <spotLight position={[1.5, 6.5, -6]} target={target} angle={0.5} penumbra={1} intensity={165} color="#ffd7a8" />
       {/* 객석에 옅게 번지는 발코니 조명 */}
       <pointLight position={[0, 5, 11]} intensity={70} distance={20} color="#ff9d5c" />
     </>
@@ -86,7 +76,8 @@ function CameraRig({ view }: { view: View }) {
     controls?.target.set(...to);
     controls?.update();
   }, [view, camera, controls]);
-  return <OrbitControls makeDefault enableDamping={false} />;
+  // 내 자리에서는 악기가 시야에 고정돼야 해서 드래그로 돌리지 않는다
+  return <OrbitControls makeDefault enableDamping={false} enabled={view !== "seat"} />;
 }
 
 export function ScenePrototype() {
@@ -128,19 +119,44 @@ export function ScenePrototype() {
   }, [synth]);
 
   useEffect(() => {
-    const down = (e: KeyboardEvent) => {
-      const hit = KEYS[e.key.toLowerCase()];
-      if (!hit || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      setPressed(hit.key);
-      live.current.manual = { pitch: hit.pitch, at: live.current.clock };
-      void synth.pluck(hit.pitch);
+    const held: string[] = [];
+    const sound = () => {
+      const note = keyNoteOf(held[held.length - 1] ?? "");
+      setPressed(note?.key ?? null);
+      if (note) {
+        live.current.manual = { fingering: note.fingering, at: live.current.clock, releasedAt: null };
+        void synth.hold(note.pitch);
+      } else {
+        if (live.current.manual) live.current.manual.releasedAt ??= live.current.clock;
+        synth.release();
+      }
     };
-    const up = () => setPressed(null);
+    const down = (e: KeyboardEvent) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || live.current.gauge <= 0) return;
+      const note = keyNoteOf(e.key);
+      if (!note || held.includes(note.key)) return;
+      held.push(note.key);
+      sound();
+    };
+    // 여러 키를 겹쳐 누르면 마지막 키를 연주하고, 떼면 아직 누르고 있는 키로 돌아간다
+    const up = (e: KeyboardEvent) => {
+      const i = held.indexOf(e.key.toUpperCase());
+      if (i < 0) return;
+      const wasLast = i === held.length - 1;
+      held.splice(i, 1);
+      if (wasLast) sound();
+    };
+    const blur = () => {
+      held.length = 0;
+      sound();
+    };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
+    window.addEventListener("blur", blur);
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
     };
   }, [synth]);
 
@@ -153,9 +169,10 @@ export function ScenePrototype() {
         <Clock live={live} synth={synth} />
         <Hall />
         <Suspense fallback={null}>
-          {seats.map((seat, i) => (
-            <Musician key={seat.id} seat={seat} live={live} solo={i === 0} />
+          {seats.map((seat) => (
+            <Musician key={seat.id} seat={seat} live={live} />
           ))}
+          <Me live={live} firstPerson={view === "seat"} />
         </Suspense>
         <CameraRig view={view} />
       </Canvas>
@@ -202,7 +219,7 @@ export function ScenePrototype() {
       </aside>
 
       <ul className="keys">
-        {Object.values(KEYS).map((k) => (
+        {KEY_NOTES.map((k) => (
           <li key={k.key} className={pressed === k.key ? "on" : ""}>
             <b>{k.key}</b>
             {k.name}

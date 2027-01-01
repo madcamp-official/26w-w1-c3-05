@@ -18,6 +18,13 @@ export type Seat = {
  * 지휘자가 봤을 때 왼쪽인 제1바이올린은 내 화면에서 오른쪽(-X)에 온다.
  */
 export const MY_EYE: [number, number, number] = [0, 1.86, -0.75];
+/**
+ * 내 몸과 바이올린. 실제 눈 위치에 두면 오른팔이 시야를 막고 악기는 화면 밖으로 나간다.
+ * 그래서 몸을 눈보다 낮고 앞쪽 왼편에 두고, 악기를 세워 왼손과 활이 화면 왼쪽에 들어오게 했다.
+ */
+export const MY_BODY: [number, number, number] = [MY_EYE[0] + 0.24, MY_EYE[1] - 1.78, MY_EYE[2] + 0.36];
+export const MY_LOOK: Look = { body: "man", hair: "#1d1512", bowTie: "#101014" };
+export const MY_HOLD = { x: 0.1, y: 0.1, z: -0.06, yaw: 8, pitch: 40, roll: 28 };
 export const CONDUCTOR: [number, number, number] = [0, 0.34, 4.75];
 /** 내가 앉는 단의 높이. 앞사람에 안 가리게 살짝 올린다 */
 export const RISER = 0.35;

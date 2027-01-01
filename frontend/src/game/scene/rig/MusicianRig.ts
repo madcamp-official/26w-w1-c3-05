@@ -1,4 +1,4 @@
-import { type Bone, type Object3D, Quaternion, type SkinnedMesh, Vector3 } from "three";
+import { type Bone, type BufferGeometry, type Mesh, type Object3D, Quaternion, type SkinnedMesh, Vector3 } from "three";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { applyLook, type Look } from "./appearance";
 import { type Limb, setWorldPos, setWorldQuat, solveTwoBone, hingeBasis, rotateWorld, worldPos } from "./boneMath";
@@ -17,6 +17,7 @@ export class MusicianRig {
   readonly root: Object3D;
   readonly arms: Record<Side, Limb>;
   private readonly legs: Record<Side, Limb>;
+  private restoreBody: (() => void)[] = [];
   private readonly hipHeight: number;
   private readonly bones = new Map<string, Bone>();
   private readonly rest = new Map<Bone, { p: Vector3; q: Quaternion }>();
@@ -75,6 +76,32 @@ export class MusicianRig {
     this.rest.forEach(({ p, q }, b) => {
       b.position.copy(p);
       b.quaternion.copy(q);
+    });
+  }
+
+  /** 1인칭에서는 팔과 손만 그린다. 머리와 몸통은 카메라 바로 앞이라 시야를 가린다. */
+  setArmsOnly(on: boolean) {
+    if (!on) {
+      this.restoreBody.forEach((undo) => undo());
+      this.restoreBody = [];
+      return;
+    }
+    if (this.restoreBody.length) return;
+    this.root.traverse((o) => {
+      const mesh = o as SkinnedMesh;
+      if (!(o as Mesh).isMesh) return;
+      if (!mesh.isSkinnedMesh || !/^Suit_Body/.test(mesh.name)) {
+        const shown = mesh.visible;
+        mesh.visible = false;
+        this.restoreBody.push(() => (mesh.visible = shown));
+        return;
+      }
+      const full = mesh.geometry;
+      mesh.geometry = armTriangles(mesh);
+      this.restoreBody.push(() => {
+        mesh.geometry.dispose();
+        mesh.geometry = full;
+      });
     });
   }
 
@@ -185,4 +212,25 @@ export class MusicianRig {
     if (Math.abs(x) > 0.7) return ["x", x > 0 ? 1 : -1];
     return ["z", new Vector3(0, 0, 1).applyQuaternion(q).x > 0 ? 1 : -1];
   }
+}
+
+/** 팔과 손 뼈에 붙은 삼각형만 남긴 형상.  */
+function armTriangles(mesh: SkinnedMesh): BufferGeometry {
+  const { skinIndex, skinWeight, position } = mesh.geometry.attributes;
+  const isArm = mesh.skeleton.bones.map((b) => /^(UpperArm|LowerArm|Wrist|Index|Middle|Ring|Pinky|Thumb)/.test(b.name));
+  const onArm = (v: number) => {
+    let weight = 0;
+    for (let k = 0; k < 4; k++) if (isArm[skinIndex.getComponent(v, k)]) weight += skinWeight.getComponent(v, k);
+    return weight > 0.6;
+  };
+  const source = mesh.geometry.index;
+  const count = source ? source.count : position.count;
+  const kept: number[] = [];
+  for (let i = 0; i < count; i += 3) {
+    const tri = [0, 1, 2].map((k) => (source ? source.getX(i + k) : i + k));
+    if (tri.every(onArm)) kept.push(...tri);
+  }
+  const g = mesh.geometry.clone();
+  g.setIndex(kept);
+  return g;
 }
