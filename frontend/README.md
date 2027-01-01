@@ -1,4 +1,4 @@
-# 프론트엔드
+# MADchestra 프론트엔드
 
 React + Vite + TypeScript + React Three Fiber. 지금은 3D 공연장에서 바이올린으로 캐논 전곡을 연주하고 판정까지 받는 프로토타입이다.
 
