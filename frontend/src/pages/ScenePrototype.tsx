@@ -196,7 +196,6 @@ export function ScenePrototype() {
         </header>
         <div className="stage">
           <ScoreSheet time={time} markOf={game.markOf} hints={hints} />
-          {game.countdown !== null && <div className="countdown">{game.countdown}</div>}
           {status === "paused" && (
             <div className="overlay">
               <h2>일시정지</h2>
@@ -280,6 +279,12 @@ export function ScenePrototype() {
         )}
         {status === "playing" && <footer className="tip">ESC 일시정지</footer>}
         <p className="judgment" aria-live="polite">
+          {/* 박을 세는 숫자는 악보를 가리지 않게 판정과 같은 자리에 띄운다 */}
+          {game.countdown !== null && (
+            <b key={game.countdown} className="countdown">
+              {game.countdown}
+            </b>
+          )}
           {board.last && (
             <b key={board.last.id} data-judgment={board.last.judgment}>
               {board.last.judgment === "EXTRA" ? "박자 밖" : board.last.judgment}

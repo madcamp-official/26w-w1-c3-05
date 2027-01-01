@@ -209,15 +209,10 @@ body {
   fill: #c81e1e;
   stroke: #c81e1e;
 }
-.countdown {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  font-size: 88px;
-  font-weight: 800;
-  color: #c2410c;
-  pointer-events: none;
+.judgment .countdown {
+  font-size: 72px;
+  line-height: 1;
+  color: #ffd76a;
 }
 .overlay {
   position: absolute;

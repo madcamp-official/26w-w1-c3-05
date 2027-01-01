@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { Articulation, Barline, Beam, Formatter, Modifier, Renderer, Stave, StaveHairpin, StaveNote, Voice } from "vexflow/bravura";
-import { type ChartNote, DOUBLE_BAR_AFTER, DYNAMICS, HAIRPINS, LINES, chart } from "../game/score/canonInC";
+import { COUNT_IN } from "../game/score/backing";
+import { BEAT, type ChartNote, DOUBLE_BAR_AFTER, DYNAMICS, HAIRPINS, LINES, chart } from "../game/score/canonInC";
 
 export type Mark = "hit" | "fail" | null;
 
 const WIDTH = 900;
 const HEIGHT = 132;
 const SVG_NS = "http://www.w3.org/2000/svg";
+const REST_WEIGHT = 6;
 
 type Drawn = {
   root: HTMLDivElement;
-  /** 이 줄의 첫 음 시각 */
+  /** 판정선이 이 줄에 들어오는 시각 */
   start: number;
   /** 시각과 가로 위치의 짝. 판정선은 이 사이를 일정한 속도로 움직인다 */
   anchors: { t: number; x: number }[];
@@ -51,22 +53,36 @@ function drawLine(root: HTMLDivElement, [first, last]: [number, number], glyphs:
   root.style.height = "auto";
 
   const bars = Array.from({ length: last - first + 1 }, (_, i) => chart.filter((n) => n.measure === first + i));
+  // 첫 줄 맨 앞에는 박을 세는 동안 판정선이 지나갈 쉬는 마디를 둔다. 판정과 점수에는 들어가지 않는다
+  const lead = first === 1 ? 1 : 0;
   // 음이 많은 마디를 넓게 잡되, 2분음표 마디가 너무 좁아지지 않게 한다
   const weights = bars.map((b) => Math.max(b.length, 5));
   const head = first === 1 ? 62 : 38;
-  const unit = (WIDTH - 16 - head) / weights.reduce((a, b) => a + b, 0);
+  const unit = (WIDTH - 16 - head) / weights.reduce((a, b) => a + b, lead * REST_WEIGHT);
 
   const notesByBar: StaveNote[][] = [];
   const stavesByBar: Stave[] = [];
   let x = 8;
+  let restStart = 0;
+  if (lead) {
+    const stave = new Stave(x, 0, REST_WEIGHT * unit + head);
+    x += stave.getWidth();
+    stave.setBegBarType(Barline.type.NONE);
+    stave.addClef("treble").addTimeSignature("4/4");
+    stave.setContext(ctx).draw();
+    const rest = new StaveNote({ keys: ["d/5"], duration: "wr", alignCenter: true });
+    const voice = new Voice({ numBeats: 4, beatValue: 4 }).addTickables([rest]);
+    new Formatter().joinVoices([voice]).format([voice], stave.getNoteEndX() - stave.getNoteStartX());
+    voice.draw(ctx, stave);
+    restStart = stave.getNoteStartX();
+  }
   bars.forEach((bar, i) => {
     const measure = first + i;
-    const width = weights[i] * unit + (i === 0 ? head : 0);
+    const width = weights[i] * unit + (i === 0 && !lead ? head : 0);
     const stave = new Stave(x, 0, width);
     x += width;
     stave.setBegBarType(Barline.type.NONE);
-    if (i === 0) stave.addClef("treble");
-    if (measure === 1) stave.addTimeSignature("4/4");
+    if (i === 0 && !lead) stave.addClef("treble");
     if (measure === LINES[LINES.length - 1][1]) stave.setEndBarType(Barline.type.END);
     else if (DOUBLE_BAR_AFTER.includes(measure)) stave.setEndBarType(Barline.type.DOUBLE);
     stave.setContext(ctx).draw();
@@ -93,7 +109,7 @@ function drawLine(root: HTMLDivElement, [first, last]: [number, number], glyphs:
       .draw();
   }
 
-  const anchors: Drawn["anchors"] = [];
+  const anchors: Drawn["anchors"] = lead ? [{ t: -COUNT_IN * BEAT, x: restStart }] : [];
   const bottom = stavesByBar[0].getYForLine(4);
   bars.forEach((bar, i) =>
     bar.forEach((n, k) => {
@@ -161,9 +177,9 @@ export function ScoreSheet({ time, markOf, hints }: Props) {
           const top = Math.min(current, lines.length - 2);
           lines.forEach((line, i) => {
             line.root.style.display = i === top || i === top + 1 ? "" : "none";
-            line.cursor.style.display = i === current && t !== null && t >= 0 ? "" : "none";
+            line.cursor.style.display = i === current && t !== null && t >= line.start ? "" : "none";
           });
-          if (t !== null && t >= 0) {
+          if (t !== null && t >= lines[current].start) {
             const x = xAt(lines[current].anchors, t);
             lines[current].cursor.setAttribute("x1", String(x));
             lines[current].cursor.setAttribute("x2", String(x));
