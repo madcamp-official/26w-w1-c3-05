@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { chart } from "../score/canonInC";
 import { KEY_NOTES } from "../score/keys";
-import { SAMPLE_PITCHES, SLOT, sampleOf } from "./violinSamples";
+import { SLOT, SOUNDS, type Sound, sampleOf } from "./violinSamples";
 
-describe("바이올린 음원 위치", () => {
-  it("악보의 모든 음은 녹음한 높이 그대로 낸다", () => {
+describe.each(Object.keys(SOUNDS) as Sound[])("바이올린 음원 %s", (sound) => {
+  it("악보의 모든 음은 음원에 있는 높이 그대로 낸다", () => {
     for (const n of chart) {
-      expect(sampleOf(n.pitch), n.pitch).toEqual({ offset: SAMPLE_PITCHES.indexOf(n.pitch) * SLOT, rate: 1 });
+      expect(sampleOf(sound, n.pitch), n.pitch).toEqual({ offset: SOUNDS[sound].pitches.indexOf(n.pitch) * SLOT, rate: 1 });
     }
   });
 
-  it("녹음에 없는 자유 연주 음은 가까운 음을 한 음 안에서 옮긴다", () => {
-    for (const k of KEY_NOTES) expect(Math.abs(Math.log2(sampleOf(k.pitch).rate))).toBeLessThanOrEqual(2 / 12 + 1e-9);
+  it("자유 연주 음은 가까운 음을 한 음 안에서 옮긴다", () => {
+    for (const k of KEY_NOTES) expect(Math.abs(Math.log2(sampleOf(sound, k.pitch).rate))).toBeLessThanOrEqual(2 / 12 + 1e-9);
   });
 
   it("2분음표와 마지막 온음표가 음원 한 칸보다 짧다", () => {
