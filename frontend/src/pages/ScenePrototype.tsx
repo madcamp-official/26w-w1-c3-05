@@ -117,8 +117,8 @@ export function ScenePrototype() {
   const mistake = useCallback(() => {
     void synth.squeak();
     live.current.glanceUntil = live.current.clock + 1.6;
-    setGauge((g) => Math.max(0, g - 8));
-  }, [synth]);
+    setGauge((g) => Math.max(game.endless ? 1 : 0, g - 8));
+  }, [synth, game.endless]);
 
   useEffect(() => {
     // 누른 순간만 쓴다. 떼는 시점은 화면의 키 표시를 끄는 데만 쓰고 소리와 동작에는 영향이 없다
@@ -191,7 +191,7 @@ export function ScenePrototype() {
         </header>
         {game.failed && <p role="alert">음원을 불러오지 못했어요. 새로고침해 주세요.</p>}
         <div className="stage">
-          <ScoreSheet time={time} markOf={game.markOf} hints={hints} />
+          <ScoreSheet time={time} markOf={game.markOf} hints={hints} preview={game.from} />
           {status === "paused" && (
             <div className="overlay">
               <h2>일시정지</h2>
@@ -344,6 +344,31 @@ export function ScenePrototype() {
                 disabled={busy || status === "listening"}
                 onChange={(e) => game.setFromBar(Number(e.target.value))}
               />
+            </label>
+            <div className="steps">
+              {([-1, 1] as const).map((step) => (
+                <button
+                  key={step}
+                  disabled={busy || status === "listening" || game.fromBar + step < 1 || game.fromBar + step > game.barCount}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    game.setFromBar(game.fromBar + step);
+                  }}
+                >
+                  {step < 0 ? "◀ 이전 마디" : "다음 마디 ▶"}
+                </button>
+              ))}
+            </div>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={game.endless}
+                onChange={(e) => {
+                  game.setEndless(e.target.checked);
+                  e.target.blur();
+                }}
+              />
+              인내심 안 바닥나기
             </label>
             <div className="views">
               {(Object.keys(VIEWS) as View[]).map((v) => (

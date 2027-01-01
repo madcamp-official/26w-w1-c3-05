@@ -146,13 +146,15 @@ type Props = {
   time: () => number | null;
   markOf: (noteId: number, time: number | null) => Mark;
   hints: boolean;
+  /** 연주 중이 아닐 때 미리 보여 줄 시작 지점(초). 0이면 곡 처음 */
+  preview: number;
 };
 
 /** 두 줄 악보. 지금 줄과 다음 줄을 보여주고 판정선이 따라간다. 프레임마다 React를 다시 그리지 않는다. */
-export function ScoreSheet({ time, markOf, hints }: Props) {
+export function ScoreSheet({ time, markOf, hints, preview }: Props) {
   const host = useRef<HTMLDivElement>(null);
-  const latest = useRef({ time, markOf });
-  latest.current = { time, markOf };
+  const latest = useRef({ time, markOf, preview });
+  latest.current = { time, markOf, preview };
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -172,15 +174,17 @@ export function ScoreSheet({ time, markOf, hints }: Props) {
         const marks: Mark[] = chart.map(() => null);
         const tick = () => {
           const t = latest.current.time();
+          // 시작 전에는 고른 시작 마디가 있는 줄을 보여 주고 판정선을 거기에 세워 둔다
+          const at = t ?? (latest.current.preview || null);
           let current = 0;
-          if (t !== null) while (current < lines.length - 1 && lines[current + 1].start <= t) current++;
+          if (at !== null) while (current < lines.length - 1 && lines[current + 1].start <= at) current++;
           const top = Math.min(current, lines.length - 2);
           lines.forEach((line, i) => {
             line.root.style.display = i === top || i === top + 1 ? "" : "none";
-            line.cursor.style.display = i === current && t !== null && t >= line.start ? "" : "none";
+            line.cursor.style.display = i === current && at !== null && at >= line.start ? "" : "none";
           });
-          if (t !== null && t >= lines[current].start) {
-            const x = xAt(lines[current].anchors, t);
+          if (at !== null && at >= lines[current].start) {
+            const x = xAt(lines[current].anchors, at);
             lines[current].cursor.setAttribute("x1", String(x));
             lines[current].cursor.setAttribute("x2", String(x));
           }
