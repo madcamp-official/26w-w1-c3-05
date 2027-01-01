@@ -9,8 +9,6 @@ const FINGERING: Record<string, Fingering> = {
   C4: { string: 0, finger: 3 }, D4: { string: 1, finger: 0 }, E4: { string: 1, finger: 1 }, F4: { string: 1, finger: 2 }, "F#4": { string: 1, finger: 2 }, G4: { string: 1, finger: 3 },
   A4: { string: 2, finger: 0 }, B4: { string: 2, finger: 1 }, C5: { string: 2, finger: 2 }, "C#5": { string: 2, finger: 2 }, D5: { string: 2, finger: 3 },
   E5: { string: 3, finger: 0 }, F5: { string: 3, finger: 1 }, "F#5": { string: 3, finger: 1 }, G5: { string: 3, finger: 2 }, A5: { string: 3, finger: 3 }, B5: { string: 3, finger: 4 },
-  // 1포지션보다 높은 음은 새끼손가락 모양으로 보여준다
-  "C#6": { string: 3, finger: 4 }, D6: { string: 3, finger: 4 },
 };
 
 export const fingeringOf = (pitch: string): Fingering => FINGERING[pitch] ?? { string: 2, finger: 0 };

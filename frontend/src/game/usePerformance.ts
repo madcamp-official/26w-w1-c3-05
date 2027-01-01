@@ -5,7 +5,8 @@ import { Judge } from "./judgment/judge";
 import { type Difficulty, type Judgment, RULES, START_GAUGE } from "./judgment/rules";
 import type { Live } from "./scene/Ensemble";
 import { fingeringOf } from "./scene/rig/bowing";
-import { BEAT, CHARTS, CHART_LENGTH, COUNT_IN, ENTRY } from "./score/canon";
+import { COUNT_IN, countIn } from "./score/backing";
+import { BEAT, CHART_LENGTH, chart } from "./score/canonInC";
 import { FREE_DURATION, keyNoteOf } from "./score/keys";
 
 export type Status = "idle" | "listening" | "playing" | "paused" | "over" | "clear";
@@ -36,8 +37,6 @@ export function usePerformance({ synth, live, setGauge }: Options) {
   const [board, setBoard] = useState<Board>(EMPTY);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [progress, setProgress] = useState(0);
-  const [failed, setFailed] = useState(false);
-  const chart = CHARTS[level];
   const judge = useRef<Judge | null>(null);
   const state = useRef(status);
   const lastId = useRef(0);
@@ -73,7 +72,9 @@ export function usePerformance({ synth, live, setGauge }: Options) {
     change("idle");
   }, [synth, reset, change]);
 
-  // 음원을 미리 받아 둔다
+  const [failed, setFailed] = useState(false);
+
+  // 합주 녹음을 미리 받아 둔다
   useEffect(() => {
     synth.load().catch(console.error);
   }, [synth]);
@@ -92,15 +93,15 @@ export function usePerformance({ synth, live, setGauge }: Options) {
     judge.current = new Judge(chart, RULES[level]);
     setFailed(false);
     change("playing");
-    synth.accompany(0.3).catch(unplayable);
-  }, [synth, chart, level, reset, change, unplayable]);
+    synth.accompany(countIn, COUNT_IN * BEAT + 0.15).catch(unplayable);
+  }, [synth, level, reset, change, unplayable]);
 
   const listen = useCallback(() => {
     reset();
     setFailed(false);
     change("listening");
     synth.start(chart, CHART_LENGTH, () => change("idle")).catch(unplayable);
-  }, [synth, chart, reset, change, unplayable]);
+  }, [synth, reset, change, unplayable]);
 
   const pause = useCallback(() => {
     if (state.current !== "playing") return;
@@ -129,9 +130,7 @@ export function usePerformance({ synth, live, setGauge }: Options) {
       const t = synth.heard;
       const j = judge.current;
       if (t === null || !j) return;
-      // 바이올린이 들어오기 전 네 박을 센다
-      const left = Math.ceil((ENTRY - t) / BEAT);
-      setCountdown(left >= 1 && left <= COUNT_IN ? left : null);
+      setCountdown(t < 0 ? Math.min(COUNT_IN, Math.ceil(-t / BEAT)) : null);
       setProgress(Math.round(Math.min(1, Math.max(0, t / CHART_LENGTH)) * 100));
       // 눌렀지만 아직 처리되지 않은 키가 MISS에 밀리지 않게 조금 기다린다
       if (j.advance(t - INPUT_GRACE) > 0) report("MISS");
@@ -153,13 +152,13 @@ export function usePerformance({ synth, live, setGauge }: Options) {
     (code: string, delay: number) => {
       const key = keyNoteOf(code);
       if (!key || state.current === "paused" || live.current.gauge <= 0) return;
-      const sound = (pitch: string, duration: number, fingering = fingeringOf(pitch), at?: number) => {
+      const sound = (pitch: string, duration: number, fingering = fingeringOf(pitch)) => {
         live.current.manual = { fingering, at: live.current.clock, duration };
-        synth.tap(pitch, duration, at).catch(console.error);
+        void synth.tap(pitch, duration);
       };
       const heard = synth.heard;
       const hit = state.current === "playing" && heard !== null ? judge.current?.press(key.key, heard - delay) : null;
-      // 연주 중이 아니거나 첫 음 전에는 자유롭게 소리를 낸다
+      // 연주 중이 아니거나 박을 세는 동안에는 자유롭게 소리를 낸다
       if (!hit) {
         if (state.current !== "listening") sound(key.pitch, FREE_DURATION, key.fingering);
         return;
@@ -172,12 +171,12 @@ export function usePerformance({ synth, live, setGauge }: Options) {
         // 같은 D 키라도 악보에 적힌 높이의 미가 난다
         const note = chart[hit.index];
         // 조금 일찍 쳤으면 그만큼 더 끌어서 악보의 음이 끝나는 곳까지 닿게 한다
-        sound(note.pitch, note.duration + Math.max(0, -hit.offset), undefined, note.startTime);
+        sound(note.pitch, note.duration + Math.max(0, -hit.offset));
       }
       report(hit.judgment);
       if (judge.current!.over) over();
     },
-    [synth, chart, live, report, over],
+    [synth, live, report, over],
   );
 
   /** 악보에서 음표를 칠할 색 */
@@ -186,7 +185,7 @@ export function usePerformance({ synth, live, setGauge }: Options) {
     const result = judge.current?.results[noteId];
     if (!result) return null;
     return result === "WRONG" || result === "MISS" ? "fail" : "hit";
-  }, [chart]);
+  }, []);
 
-  return { status, chart, failed, level, setLevel, board, countdown, progress, start, listen, stop, pause, resume, press, markOf };
+  return { status, failed, level, setLevel, board, countdown, progress, start, listen, stop, pause, resume, press, markOf };
 }

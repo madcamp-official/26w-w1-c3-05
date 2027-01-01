@@ -1,31 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { BAR, BAR_COUNT, CHARTS, ENTRY, LINES } from "../score/canon";
+import { BAR_COUNT, BEAT, LINES, chart } from "../score/canonInC";
 import { keyNoteOf, keyOfPitch } from "../score/keys";
 import { Judge } from "./judge";
 import { RULES, gradeOf } from "./rules";
 
-const chart = CHARTS.normal;
 const judge = (level: keyof typeof RULES = "normal") => new Judge(chart, RULES[level]);
 
 describe("캐논 악보", () => {
-  it.each([
-    ["easy", 57],
-    ["normal", 77],
-    ["hard", 97],
-  ] as const)("%s: 악보에 적힌 %i개 음이 있고, 바이올린은 셋째 마디부터 마디를 꽉 채운다", (level, count) => {
-    const notes = CHARTS[level];
-    expect(notes).toHaveLength(count);
-    expect(ENTRY).toBeCloseTo(2 * BAR);
-    for (let bar = 3; bar <= BAR_COUNT; bar++) {
-      expect(notes.filter((n) => n.measure === bar).reduce((s, n) => s + n.duration, 0)).toBeCloseTo(BAR);
+  it("33마디가 모두 4박이고 줄 나눔이 빠짐없이 이어진다", () => {
+    expect(BAR_COUNT).toBe(33);
+    for (let bar = 1; bar <= BAR_COUNT; bar++) {
+      const notes = chart.filter((n) => n.measure === bar);
+      expect(notes.reduce((s, n) => s + n.duration, 0)).toBeCloseTo(4 * BEAT);
     }
-  });
-
-  it("17마디이고 줄 나눔이 빠짐없이 이어진다", () => {
-    expect(BAR_COUNT).toBe(17);
     expect(LINES.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i))).toEqual(
       Array.from({ length: BAR_COUNT }, (_, i) => i + 1),
     );
+    expect(chart).toHaveLength(209);
   });
 
   it("높은 미와 낮은 미는 같은 D 키로 치고, 소리는 악보의 옥타브를 따른다", () => {
@@ -53,13 +44,13 @@ describe("판정", () => {
   });
 
   it("어려움은 판정 범위가 절반이다", () => {
-    expect(judge("hard").press(chart[0].key!, ENTRY + 0.05)?.judgment).toBe("GREAT");
+    expect(judge("hard").press(chart[0].key!, 0.05)?.judgment).toBe("GREAT");
   });
 
   it("다른 키는 WRONG이고, 그 음표에 MISS를 더하지 않는다", () => {
     const j = judge();
-    expect(j.press("S", ENTRY)?.judgment).toBe("WRONG");
-    expect(j.advance(ENTRY + 0.5)).toBe(0);
+    expect(j.press("S", 0)?.judgment).toBe("WRONG");
+    expect(j.advance(0.5)).toBe(0);
     expect(j.judgments).toEqual(["WRONG"]);
     expect(j.gauge).toBe(65);
   });
@@ -73,8 +64,8 @@ describe("판정", () => {
 
   it("한 음표는 한 번만 판정하고, 구간 밖 입력은 인내심만 줄이며 콤보는 유지한다", () => {
     const j = judge();
-    j.press(chart[0].key!, ENTRY);
-    expect(j.press(chart[0].key!, ENTRY + 0.05)?.judgment).toBe("EXTRA");
+    j.press(chart[0].key!, 0);
+    expect(j.press(chart[0].key!, 0.05)?.judgment).toBe("EXTRA");
     expect(j.judgments).toHaveLength(1);
     expect(j.combo).toBe(1);
     expect(j.gauge).toBe(71 - 1.5);

@@ -3,13 +3,12 @@ import { MY_HOLD, MY_LOOK } from "../layout";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Note } from "../../score/types";
 import { KEY_NOTES } from "../../score/keys";
-import { BPM, CHARTS, CHART_LENGTH, ENTRY } from "../../score/canon";
+import { BPM, CHART_LENGTH, chart } from "../../score/canonInC";
 import { loadModel } from "../testModels";
 import { BOW_MAX, BOW_MIN, fingeringOf, planBowing, strokeAt } from "./bowing";
 import type { PlayerInput } from "./posture";
 import { ViolinPlayer } from "./ViolinPlayer";
 
-const chart = CHARTS.hard;
 const WATCHER = new Vector3(0, 1.22, 0);
 let source: Record<"man" | "woman", Object3D>;
 
@@ -53,8 +52,7 @@ describe("활 계획", () => {
   it("쉬는 구간과 곡이 끝난 뒤에는 활 동작이 없다", () => {
     const strokes = planBowing(chart);
     expect(strokeAt(strokes, -0.1)).toBeNull();
-    expect(strokeAt(strokes, ENTRY - 0.1)).toBeNull(); // 앞의 두 마디는 쉰다
-    expect(strokeAt(strokes, ENTRY)?.note.pitch).toBe("F#5");
+    expect(strokeAt(strokes, 0)?.note.pitch).toBe("C5");
     expect(strokeAt(strokes, CHART_LENGTH + 0.1)).toBeNull();
   });
 });
@@ -70,7 +68,7 @@ describe("바이올린 단원", () => {
     const strokes = planBowing(chart);
     const worst = { L: 0, R: 0 };
     let pressed = 0;
-    for (let t = ENTRY; t < CHART_LENGTH; t += 1 / 60) {
+    for (let t = 0; t < CHART_LENGTH; t += 1 / 60) {
       player.update(input({ songTime: t, clock: t, gauge }));
       const stroke = strokeAt(strokes, t)!;
       const { finger } = fingeringOf(stroke.note.pitch);
