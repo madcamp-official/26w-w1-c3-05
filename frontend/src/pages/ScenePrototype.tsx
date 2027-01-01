@@ -4,6 +4,7 @@ import { type RefObject, Suspense, useCallback, useEffect, useMemo, useRef, useS
 import { Object3D, type PerspectiveCamera, Vector3 } from "three";
 import { Hud } from "../components/Hud";
 import { ScoreSheet } from "../components/ScoreSheet";
+import { SOUNDS, type Sound } from "../game/audio/violinSamples";
 import { ViolinSynth } from "../game/audio/violinSynth";
 import { type Difficulty, RULES, gradeOf } from "../game/judgment/rules";
 import { type Live, Me, Musician } from "../game/scene/Ensemble";
@@ -269,6 +270,23 @@ export function ScenePrototype() {
                 }}
               />
               자판 힌트
+            </label>
+            <label>
+              바이올린 소리
+              <select
+                defaultValue={synth.sound}
+                onChange={(e) => {
+                  synth.sound = e.target.value as Sound;
+                  void synth.tap("A4", 1);
+                  e.target.blur();
+                }}
+              >
+                {Object.entries(SOUNDS).map(([id, sound]) => (
+                  <option key={id} value={id}>
+                    {sound.label}
+                  </option>
+                ))}
+              </select>
             </label>
           </footer>
         )}

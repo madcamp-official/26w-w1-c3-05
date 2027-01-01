@@ -133,9 +133,14 @@ export function usePerformance({ synth, live, setGauge }: Options) {
       setCountdown(t < 0 ? Math.min(COUNT_IN, Math.ceil(-t / BEAT)) : null);
       setProgress(Math.round(Math.min(1, Math.max(0, t / CHART_LENGTH)) * 100));
       // 눌렀지만 아직 처리되지 않은 키가 MISS에 밀리지 않게 조금 기다린다
-      if (j.advance(t - INPUT_GRACE) > 0) report("MISS");
+      const missed = j.advance(t - INPUT_GRACE) > 0;
+      if (missed) report("MISS");
+      // 게임 오버 때는 over가 소리를 낸다
       if (j.over) over();
-      else if (j.done && t >= CHART_LENGTH) change("clear");
+      else {
+        if (missed) void synth.squeak();
+        if (j.done && t >= CHART_LENGTH) change("clear");
+      }
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
@@ -166,7 +171,8 @@ export function usePerformance({ synth, live, setGauge }: Options) {
       if (hit.judgment === "WRONG" || hit.judgment === "EXTRA") {
         live.current.manual = { fingering: key.fingering, at: live.current.clock, duration: WRONG_DURATION };
         live.current.glanceUntil = live.current.clock + 1.6;
-        void synth.squeak();
+        if (hit.judgment === "WRONG") synth.sour(key.pitch).catch(console.error);
+        else void synth.squeak();
       } else {
         // 같은 D 키라도 악보에 적힌 높이의 미가 난다
         const note = chart[hit.index];
