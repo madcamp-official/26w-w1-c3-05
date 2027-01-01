@@ -1,11 +1,12 @@
 # 눈치 보는 오케스트라 API 명세서
 
-**현재 버전: v1.1** · 수정일 2027/01/01 · 작성자 신채훈
+**v1.2** · 2027/01/01 · 작성자 나연우
 
 ## 변경 이력
 
 | 버전 | 수정일 | 작성자 | 변경 내용 |
 |---|---|---|---|
+| v1.2 | 2027/01/01 | 나연우 | 프론트엔드 및 백엔드 연동 기준 확립, 난이도와 EXTRA를 반영한 필드 정의, 요청·응답 타입, DB 매핑 및 검증 예시 추가 |
 | v1.1 | 2027/01/01 | 신채훈 | 난이도(difficulty) 필드, 조회 조건, INVALID_DIFFICULTY 오류 추가<br>점수를 100,000점 만점으로 변경하고 정확도를 점수 ÷ 1,000으로 변경<br>등급 기준과 동점 비교 순서를 기능명세서에 맞춤<br>구간 밖 연타를 extra_hits 대신 judgments의 EXTRA로 전송<br>최고 기록과 랭킹을 난이도별로 구분 |
 | v1.0 | 2027/01/01 | 나연우 | 문서 초안 작성 |
 
@@ -23,6 +24,25 @@
 | 06 | GET | /api/records/me/best | 개인 최고 기록 | 필수 | 200 |
 | 07 | GET | /api/leaderboard | 난이도별 전체 및 악기별 랭킹 | 없음 | 200 |
 
+## 연동 요약
+
+| API | 요청 타입 | 응답 타입 | 주요 필드 |
+|---|---|---|---|
+| 01 | `NicknameBody` | `GuestResponse` | user, guest_token, token_type |
+| 02 | 없음 | `UserResponse` | user |
+| 03 | `NicknameBody` | `UserResponse` | user |
+| 04 | `SaveRecordBody` | `SaveRecordResponse` | record, 최고 기록 갱신 여부와 이전 점수 |
+| 05 | `RecordsQuery` | `Page<PlayRecord>` | items, page, size, total |
+| 06 | `BestQuery` | `BestResponse` | best (기록이 없으면 null) |
+| 07 | `LeaderboardQuery` | `Page<RankingItem>` | items, page, size, total |
+
+**기존 필드명세 v1.1과 달라진 부분**
+
+- API-04 요청의 필수 필드는 `play_id`, `mode`, `instrument`, `difficulty`, `chart_id`, `judgments`다. 구간 밖 입력은 발생 순서대로 `EXTRA`를 넣는다. `extra_hits`를 요청에 보내면 422 VALIDATION_ERROR가 발생한다.
+- 서버는 EXTRA 횟수를 `extra_hits`로 반환한다. EXTRA는 인내심에만 반영하고 판정별 횟수와 점수에서 제외한다.
+- API-05에서는 난이도 필터를 생략할 수 있다. API-06과 07은 난이도가 필수다. 등급은 S·A·B·C·D를 사용하고 동점이면 최대 콤보부터 비교한다.
+- 프론트는 실시간 판정과 화면 표시를 담당한다. 결과 저장 성공 후 서버가 반환한 `record`를 최종 결과로 사용한다. 아래 JSON 예시는 각각 독립된 호출이다.
+
 ## 공통 규칙
 
 - JSON 필드명은 snake_case를 사용한다. 본문이 있으면 `Content-Type: application/json`을 보낸다. GET에는 본문을 보내지 않는다. 성공 시 아래 객체를 그대로 반환한다.
@@ -30,6 +50,18 @@
 - ID는 문자열이며 사용자·공연·기록 ID는 UUID, 시각은 서버가 기록하는 UTC ISO 8601 형식이다. 악기는 `flute`, `violin`, `piano`, `marimba`, 난이도는 `easy`, `normal`, `hard`만 허용한다.
 - 정의되지 않은 본문 필드, 필수값 누락, 잘못된 타입은 422로 응답한다. 숫자 필드에 문자열이나 불리언을 허용하지 않는다.
 - 닉네임은 앞뒤 공백 제거 및 NFC 정규화 후 한글 완성형, 영문, 숫자, 밑줄로 구성한 2~12자다. 중복을 허용하며 동일인 판단은 user_id로 한다.
+
+- 프론트의 API 타입은 JSON과 같은 필드명을 사용한다. UUID와 UTC 시각은 문자열이다. 응답에 정의된 키를 생략하지 않는다. 값이 없을 때는 명시된 nullable 필드만 null로 반환한다.
+
+### 사용자 및 인증 필드
+
+| 필드 | JSON 타입 | 의미 |
+|---|---|---|
+| user.user_id | string (UUID) | 닉네임 변경 후에도 유지하는 사용자 ID |
+| user.nickname | string | 정규화된 현재 닉네임 |
+| user.created_at | string (UTC) | 최초 등록 시각 |
+| guest_token | string | API-01에서만 반환하는 토큰 |
+| token_type | string | API-01에서만 반환하며 값은 `Bearer` |
 
 ## 실패 응답
 
@@ -187,7 +219,7 @@
 }
 ```
 
-**Response Body · 201**
+**Response Body · 최초 저장 201 / 동일 요청 재시도 200**
 
 ```json
 {
@@ -227,6 +259,36 @@
 - 422 `INVALID_JUDGMENTS` — 빈 배열, 알 수 없는 값, EXTRA를 제외한 판정 수가 음표 수를 초과, 인내심 0 이후 또는 마지막 음표 이후의 값, 게이지가 남은 미완주 기록. 저장하지 않고 결과 화면에 검증 실패를 표시한다.
 - 401, 500, 503 및 통신 실패 시 결과를 화면에 유지한다. 성공 확인 전에는 최고 기록 갱신을 표시하지 않는다.
 
+### 공연 기록 필드 · PlayRecord
+
+API-04의 `record`, API-05의 `items[]`, API-06의 `best`가 같은 구조를 사용한다. API-06에서 조회할 클리어 기록이 없을 때만 best가 null이다.
+
+| 필드 | JSON 타입 | 값과 의미 |
+|---|---|---|
+| record_id | string (UUID) | 서버에서 부여한 저장 기록 ID |
+| play_id | string (UUID) | 클라이언트가 공연 시작 시 생성한 ID |
+| instrument | string | flute, violin, piano, marimba |
+| difficulty | string | easy, normal, hard |
+| chart_id | string | 검증에 사용한 악보 버전 |
+| result | string | CLEAR 또는 GAME_OVER |
+| score | integer | 0~100,000점 |
+| accuracy | number | 0~100. % 기호 없이 소수점 이하 최대 3자리로 전송 |
+| grade | string | S, A, B, C, D |
+| max_combo | integer | 성공 판정의 최대 연속 횟수. WRONG과 MISS는 콤보 초기화 |
+| final_gauge | integer | 종료 시 인내심. 게임 오버는 0, 클리어는 1~100 |
+| counts | object | PERFECT, GREAT, GOOD, WRONG, MISS 키를 모두 포함한다. 각 값은 0 이상의 정수 |
+| extra_hits | integer | EXTRA 발생 횟수. counts에는 포함하지 않음 |
+| played_at | string (UTC) | 서버의 최초 저장 시각 |
+
+### 최고 기록 비교 필드 · API-04 응답 최상위
+
+| 필드 | JSON 타입 | 비교 범위 |
+|---|---|---|
+| is_new_best | boolean | 같은 난이도 전체 악기에서 개인 최고 기록 갱신 |
+| is_new_instrument_best | boolean | 같은 난이도와 악기에서 개인 최고 기록 갱신 |
+| previous_best_score | integer 또는 null | 같은 난이도의 종전 개인 최고 점수 |
+| previous_instrument_best_score | integer 또는 null | 같은 난이도와 악기의 종전 개인 최고 점수 |
+
 ### 중복 방지와 최고 기록
 
 - DB에서 (user_id, play_id)를 유일하게 유지한다. 기록 삽입과 최고 기록 비교는 한 트랜잭션에서 처리한다.
@@ -236,11 +298,11 @@
 
 ### 계산 규칙
 
-난이도별 판정 범위와 인내심 증감량은 [기능명세서](../planning/오케스트라_기능명세서.md)의 세부 정책 2, 3번을 따른다.
+난이도별 판정 범위와 인내심 증감량은 팀 기능명세서의 세부 정책 2·3번을 따른다. 아래 10음표 예시의 증감량은 보통 난이도에만 적용한다.
 
 1. 인내심은 70에서 시작한다. judgments를 순서대로 읽으며 선택한 난이도의 증감량을 더하고, 값마다 0~100으로 제한한다. 소수로 계산한다. 한 번이라도 0이면 즉시 GAME_OVER이며 마지막 음표에서도 이 규칙이 우선한다. 끝까지 0보다 크면 CLEAR다.
-2. score는 `100,000 × (PERFECT × 1.0 + GREAT × 0.8 + GOOD × 0.5) ÷ 악보의 전체 음표 수`를 정수로 반올림한 값이다. 게임 오버도 악보의 전체 음표 수로 나눈다. 콤보와 남은 인내심에 따른 보너스는 없다.
-3. accuracy는 score ÷ 1,000이다. 화면에는 소수점 첫째 자리까지 표시한다.
+2. score는 `100,000 × (PERFECT × 1.0 + GREAT × 0.8 + GOOD × 0.5) ÷ 악보의 전체 음표 수`를 마지막에 한 번 정수로 반올림한 값이다. 정확히 절반이면 올린다. 게임 오버도 악보의 전체 음표 수로 나눈다. 콤보와 남은 인내심에 따른 보너스는 없다.
+3. accuracy는 score ÷ 1,000이다. API는 소수점 이하 최대 세 자리까지 유지하고 화면에서만 소수점 첫째 자리까지 반올림한다. 예를 들어 97,405점은 97.405를 전송하고 97.4%로 표시한다.
 4. 등급은 score 기준으로 S ≥ 97,000, A ≥ 95,000, B ≥ 90,000, C ≥ 80,000, D < 80,000이다. 게임 오버도 등급을 표시하며 클리어 여부는 result로 구분한다.
 5. EXTRA는 인내심만 줄인다. 점수, 콤보, 음표 수에는 영향을 주지 않는다.
 6. final_gauge는 정수로 반올림하되 0보다 크면 최소 1로 저장한다.
@@ -249,7 +311,7 @@
 
 판정 순서를 받으면 게이지 상한과 콤보 초기화를 재현할 수 있다. 원본 키 입력 시각은 받지 않으므로 클라이언트가 보고한 개별 판정의 진위까지 검증하지는 않는다.
 
-### 조회 쿼리 공통 규칙
+## 조회 쿼리 공통 규칙
 
 | 파라미터 | 적용 API | 기본값 | 허용값 |
 |---|---|---|---|
@@ -258,7 +320,7 @@
 | page | 05, 07 | 1 | 1 이상의 정수 |
 | size | 05, 07 | 20 | 1~100의 정수 |
 
-total은 필터 적용 후 전체 항목 수다. 요청한 페이지에 데이터가 없으면 200과 빈 items를 반환하고 total은 유지한다.
+page와 size는 요청한 페이지 번호와 페이지 크기다. total은 필터 적용 후 전체 항목 수다. 요청한 페이지에 데이터가 없으면 200과 빈 items를 반환하고 total은 유지한다.
 
 ## API-05 개인 플레이 기록
 
@@ -358,6 +420,15 @@ total은 필터 적용 후 전체 항목 수다. 요청한 페이지에 데이�
 
 전체 악기 조회는 `GET /api/leaderboard?difficulty=normal`처럼 instrument를 생략한다. 클리어 기록에 난이도와 악기 필터를 먼저 적용한 뒤 사용자별 최고 기록 한 건을 선택하고, 전체 순위를 매긴 뒤 페이지를 나눈다. 게스트도 포함하며 공개 응답에는 토큰과 내부 사용자 ID를 넣지 않는다.
 
+| RankingItem 필드 | 타입 | 내용 |
+|---|---|---|
+| rank | integer | 페이지 전체에 걸쳐 1부터 시작하는 순위 |
+| nickname | string | 현재 닉네임 |
+| instrument, difficulty | 각각 string | 기록의 악기와 난이도 |
+| score, max_combo | 각각 integer | 최종 점수와 최대 콤보 |
+| accuracy | number | 점수 ÷ 1,000 |
+| played_at | string (UTC) | 기록 저장 시각 |
+
 **Request Body** 없음
 
 **Response Body · 200**
@@ -396,3 +467,98 @@ total은 필터 적용 후 전체 항목 수다. 요청한 페이지에 데이�
 4. 세 값까지 같으면 record_id의 문자열 오름차순
 
 공동 순위 없이 1부터 연속으로 부여한다. 2페이지의 첫 순위는 size가 20이면 21이다. 같은 닉네임을 쓰는 다른 사용자의 기록은 각각 표시한다.
+
+
+## 부록 A. 프론트엔드 TypeScript 타입
+
+```ts
+export type UUID = string;
+export type UtcTime = string;
+export type Instrument = 'flute' | 'violin' | 'piano' | 'marimba';
+export type Judgment = 'PERFECT' | 'GREAT' | 'GOOD' | 'WRONG' | 'MISS';
+export type Difficulty = 'easy' | 'normal' | 'hard';
+export type JudgmentEvent = Judgment | 'EXTRA';
+export type Result = 'CLEAR' | 'GAME_OVER';
+export type Grade = 'S' | 'A' | 'B' | 'C' | 'D';
+
+export type NicknameBody = { nickname: string };
+export type User = {
+  user_id: UUID;
+  nickname: string;
+  created_at: UtcTime;
+};
+export type UserResponse = { user: User };
+export type GuestResponse = UserResponse & {
+  guest_token: string;
+  token_type: 'Bearer';
+};
+
+export type SaveRecordBody = {
+  play_id: UUID;
+  mode: 'LIVE';
+  instrument: Instrument;
+  difficulty: Difficulty;
+  chart_id: string;
+  judgments: JudgmentEvent[];
+};
+
+export type PlayRecord = {
+  record_id: UUID;
+  play_id: UUID;
+  instrument: Instrument;
+  difficulty: Difficulty;
+  chart_id: string;
+  result: Result;
+  score: number;
+  accuracy: number;
+  grade: Grade;
+  max_combo: number;
+  final_gauge: number;
+  counts: Record<Judgment, number>;
+  extra_hits: number;
+  played_at: UtcTime;
+};
+
+export type SaveRecordResponse = {
+  record: PlayRecord;
+  is_new_best: boolean;
+  is_new_instrument_best: boolean;
+  previous_best_score: number | null;
+  previous_instrument_best_score: number | null;
+};
+
+export type Pagination = { page?: number; size?: number };
+export type RecordsQuery = Pagination & { difficulty?: Difficulty; instrument?: Instrument };
+export type BestQuery = { difficulty: Difficulty; instrument?: Instrument };
+export type LeaderboardQuery = BestQuery & Pagination;
+export type Page<T> = { items: T[]; page: number; size: number; total: number };
+export type BestResponse = { best: PlayRecord | null };
+export type RankingItem = Pick<PlayRecord, 'instrument' | 'difficulty' | 'max_combo' | 'score' | 'accuracy' | 'played_at'> & {
+  rank: number;
+  nickname: string;
+};
+export type ErrorResponse = {
+  error: { code: string; message: string; field: string | null };
+};
+```
+
+## 부록 B. DB와 API 필드 매핑
+
+| DB 필드 | JSON 필드 | 처리 |
+|---|---|---|
+| Users.id | user.user_id | 서버가 발급한 사용자 UUID |
+| Users.token_hash | guest_token | 등록 시에만 원본 토큰 반환. 해시 값은 비공개 |
+| PlayRecords.id | record_id | 서버가 최초 저장 시 발급 |
+| PlayRecords.play_id | play_id | 프론트가 실전 시작 시 발급. 재시도 시 유지, 재도전 시 새로 발급 |
+| is_cleared | result | true는 CLEAR, false는 GAME_OVER |
+| remaining_gauge | final_gauge | 종료 시 인내심 0~100 |
+| perfect_count 등 5개 열 | counts | 대문자 판정 키 5개를 0회까지 모두 반환 |
+| judgments | judgments | 요청의 판정 순서 보관. 응답에는 집계값만 포함 |
+| best_snapshot | 기록 저장 응답의 갱신 여부와 이전 점수 4개 | 같은 요청을 재전송해도 최초 결과 유지 |
+| difficulty | difficulty | 기존 PlayRecords에 추가할 열. 저장 필수. 조회 조건은 API별로 다르며 값은 easy, normal, hard |
+| extra_hits | record.extra_hits | 서버가 judgments에서 EXTRA를 집계해 저장 |
+| progress | 미전송 | 프론트가 진행률을 관리한다. DB에 유지할 경우 클리어는 100, 게임 오버는 null 허용 |
+| score | record.grade | 점수 구간으로 산출하는 파생값 |
+| score | record.accuracy | score ÷ 1,000. DB에 보관하면 DECIMAL(6,3) 사용 |
+
+그 외 같은 이름의 필드는 그대로 매핑한다. 기존 DB에 난이도가 없는 경우 과거 기록의 난이도 매핑을 확인한 후 필수 제약을 적용한다. 최고 기록과 랭킹은 난이도별로 조회한다.
