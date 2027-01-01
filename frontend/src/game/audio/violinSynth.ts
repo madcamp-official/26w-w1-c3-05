@@ -10,6 +10,9 @@ export function pitchToHz(pitch: string) {
 
 export type Backing = { pitch: string; time: number; duration: number; gain: number; type: OscillatorType };
 
+/** 음이 끝난 뒤 사라지는 시간 상수(초). 다음 음을 치면 그 전에 끊긴다 */
+const RELEASE = 0.08;
+
 /**
  * 싱크 확인용 임시 음색. 실제 악기 음원(Tone.js)이 정해지면 이 클래스만 교체한다.
  * 시간 기준은 AudioContext.currentTime 하나만 쓴다.
@@ -103,7 +106,8 @@ export class ViolinSynth {
     gain.gain.setValueAtTime(0, t);
     gain.gain.linearRampToValueAtTime(0.95, t + 0.012); // 치는 순간이 또렷해야 박자가 느껴진다
     gain.gain.setTargetAtTime(0.55, t + 0.012, 0.07);
-    gain.gain.setTargetAtTime(0, t + duration * 0.8, duration * 0.1);
+    // 음 길이가 다 될 때까지 같은 크기로 끌고 그 뒤에 줄인다. 일찍 줄이면 다음 음까지 빈틈이 생긴다
+    gain.gain.setTargetAtTime(0, t + duration, RELEASE);
     const filter = ctx.createBiquadFilter();
     filter.type = "lowpass";
     filter.frequency.setValueAtTime(5200, t);
@@ -113,7 +117,7 @@ export class ViolinSynth {
     osc.frequency.value = pitchToHz(pitch);
     osc.connect(filter).connect(gain).connect(master);
     osc.start(t);
-    osc.stop(t + duration * 1.6);
+    osc.stop(t + duration + RELEASE * 6);
     this.tapped = gain;
   }
 

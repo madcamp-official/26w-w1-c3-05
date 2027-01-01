@@ -152,7 +152,8 @@ export function usePerformance({ synth, live, setGauge }: Options) {
       } else {
         // 같은 D 키라도 악보에 적힌 높이의 미가 난다
         const note = chart[hit.index];
-        sound(note.pitch, note.duration);
+        // 조금 일찍 쳤으면 그만큼 더 끌어서 악보의 음이 끝나는 곳까지 닿게 한다
+        sound(note.pitch, note.duration + Math.max(0, -hit.offset));
       }
       report(hit.judgment);
       if (judge.current!.over) over();
