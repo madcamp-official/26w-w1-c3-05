@@ -54,6 +54,7 @@ export class ViolinPlayer {
     this.self = options.self ?? false;
     this.hold = options.hold ?? HOLD;
     this.rig = new MusicianRig(source, look);
+    if (this.self) this.rig.slimFingers(0.82);
     this.strokes = planBowing(score);
     this.gaze = new GazeControl(phase, { yaw: 24, pitch: 13, roll: -9 });
     this.violin.scale.setScalar(INSTRUMENT_SCALE);
@@ -158,19 +159,15 @@ export class ViolinPlayer {
     const held = stroke ? input.songTime! - stroke.start : manual ? input.clock - manual.at : 0;
     const length = stroke?.note.duration ?? manual?.duration ?? 0;
     const vibrato = length > 0.7 ? smoothstep((held - 0.15) / 0.3) * Math.sin(input.clock * 34) * this.play : 0;
+    if (this.self) return this.poseMyLeftHand(frame, vibrato);
     const cross = (this.fingerString - 1.5) * 0.004;
 
-    // 내 악기는 세워 들어서, 손등을 스크롤 쪽으로 눕혀야 팔뚝과 손이 곧게 이어진다
-    const fingers = this.self
-      ? up.clone().multiplyScalar(0.7).addScaledVector(along, 0.55).addScaledVector(left, 0.1).normalize()
-      : up.clone().multiplyScalar(0.94).addScaledVector(left, 0.16).addScaledVector(along, -0.14).normalize();
-    const palm = left.clone().addScaledVector(along, (this.self ? -0.1 : -0.35) + vibrato * 0.05).normalize();
+    const fingers = up.clone().multiplyScalar(0.94).addScaledVector(left, 0.16).addScaledVector(along, -0.14).normalize();
+    const palm = left.clone().addScaledVector(along, -0.35 + vibrato * 0.05).normalize();
     const wristQ = handBasis(fingers, palm);
     // 새끼손가락은 짧아서, 짚을 때 손 전체를 몸 쪽으로 당기고 줄 가까이 올린다
     const pinky = this.press[3];
-    const knuckle = this.self
-      ? at(-0.034 - cross + pinky * 0.01, -0.002 + pinky * 0.008, VIOLIN.nut - 0.03 - pinky * 0.018 + vibrato * 0.0025)
-      : at(-0.038 - cross + pinky * 0.014, 0.002 + pinky * 0.014, VIOLIN.nut - 0.03 - pinky * 0.02 + vibrato * 0.0025);
+    const knuckle = at(-0.038 - cross + pinky * 0.014, 0.002 + pinky * 0.014, VIOLIN.nut - 0.03 - pinky * 0.02 + vibrato * 0.0025);
     const wrist = knuckle.addScaledVector(fingers, -0.145);
 
     const pole = new Vector3(0.1, -1, -0.15).applyQuaternion(chestQ);
@@ -184,17 +181,42 @@ export class ViolinPlayer {
     FINGERS.forEach((name, i) => {
       const p = this.press[i];
       this.rig.curl("L", name, [0.55, 0.8, 0.55]);
-      const lift = (1 - p) * (0.022 + i * 0.002) * (this.self ? 1.3 : 1); // 내 손은 차이가 잘 보이게 더 크게 든다
+      const lift = (1 - p) * (0.022 + i * 0.002);
       this.fingerError[i] = this.rig.touch("L", name, at(stringX - lift * 0.5, FINGERBOARD_TOUCH + lift, VIOLIN.nut - FINGER_AT[i]));
     });
-    if (this.self) {
-      // 엄지는 넥 밑을 지나 반대편에 대고, 검지와 함께 넥을 가볍게 잡는다
-      this.rig.pointThumb("L", [at(0.012, -0.03, VIOLIN.nut - 0.085), at(0.03, 0.004, VIOLIN.nut - 0.06), at(0.022, 0.05, VIOLIN.nut - 0.045)]);
-      return;
-    }
     const mix = (u: number, l: number, a: number) =>
       up.clone().multiplyScalar(u).addScaledVector(left, l).addScaledVector(along, a);
     this.rig.aimThumb("L", [mix(0.8, 0.55, 0.05), mix(0.95, 0.2, -0.1), mix(1, -0.1, -0.1)]);
+  }
+
+  /**
+   * 카메라 코앞에 보이는 내 왼손. 손가락 뿌리를 지판 오른쪽 옆에 두고, 손가락을 지판 위로 넘겨 손끝을 세워 짚는다.
+   * 엄지는 넥 밑을 지나 반대편에 댄다.
+   */
+  private poseMyLeftHand(frame: ReturnType<ViolinPlayer["placeViolin"]>, vibrato: number) {
+    const { along, up, left, at, chestQ } = frame;
+    const mix = (u: number, l: number, a: number) =>
+      up.clone().multiplyScalar(u).addScaledVector(left, l).addScaledVector(along, a).normalize();
+    const pinky = this.press[3];
+    const stringX = (1.5 - this.fingerString) * 0.007; // 줄을 옮긴 게 보이도록 실제 간격보다 조금 넓다
+
+    const wristQ = handBasis(mix(0.86, 0, 0.5), mix(0, 1, -0.12 + vibrato * 0.05));
+    const knuckle = at(-0.036 + stringX * 0.5 + pinky * 0.004, 0.024 + pinky * 0.004, VIOLIN.nut - 0.012 - pinky * 0.012 + vibrato * 0.0025);
+    const wrist = knuckle.sub(this.rig.knuckleOffset("L", "Index").applyQuaternion(wristQ));
+
+    const pole = new Vector3(0.1, -1, -0.15).applyQuaternion(chestQ);
+    this.rig.reachShoulder("L", wrist, 0.9);
+    this.reachError.L = solveTwoBone(this.rig.arms.L, wrist, pole);
+    shareTwist(this.rig.arms.L.lower, wristQ, 0.55);
+    setWorldQuat(this.rig.bone("WristL"), wristQ);
+
+    FINGERS.forEach((name, i) => {
+      const off = 1 - this.press[i];
+      // 쉬는 손가락은 짚을 자리 위에서 살짝 펴진 채 기다린다
+      const target = at(stringX - off * 0.008, FINGERBOARD_TOUCH + off * 0.018, VIOLIN.nut - FINGER_AT[i]);
+      this.fingerError[i] = this.rig.pressFinger("L", name, target, mix(-0.92 + off * 0.3, 0.38 + off * 0.3, 0), mix(1, -0.2, 0));
+    });
+    this.rig.pointThumb("L", [at(0, -0.02, VIOLIN.nut - 0.07), at(0.019, 0, VIOLIN.nut - 0.064), at(0.0255, 0.045, VIOLIN.nut - 0.056)]);
   }
 
   private poseRightHand(frame: ReturnType<ViolinPlayer["placeViolin"]>) {

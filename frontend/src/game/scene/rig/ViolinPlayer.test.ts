@@ -121,6 +121,21 @@ describe("내 바이올린", () => {
     expect(player.reachError.R).toBeLessThan(0.005);
   });
 
+  it.each(KEY_NOTES.filter((n) => n.fingering.finger > 0).map((n) => [n.key, n.fingering.finger] as const))(
+    "%s: 짚는 손가락은 지판 위로 솟았다가 손끝을 세워 내려온다",
+    (key, finger) => {
+      const player = mine();
+      press(player, KEY_NOTES.findIndex((n) => n.key === key));
+      const violin = player.object.children[1];
+      const name = ["Index", "Middle", "Ring", "Pinky"][finger - 1];
+      const last = player.object.getObjectByName(`${name}4L`)!;
+      const [joint, tip] = [last, last.children[0]].map((o) => violin.worldToLocal(o.getWorldPosition(new Vector3())));
+      const down = new Vector3(0, -1, 0);
+      expect((tip.clone().sub(joint).angleTo(down) * 180) / Math.PI).toBeLessThan(35);
+      expect(Math.abs(tip.x)).toBeLessThan(0.017); // 지판 폭 안쪽
+    },
+  );
+
   it("일곱 키의 왼손 모양이 모두 다르다", () => {
     const shapes = KEY_NOTES.map((_, i) => {
       const player = mine();
