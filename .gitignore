@@ -54,3 +54,6 @@ DerivedDataCache/
 
 # Godot
 .godot/
+
+# VM-local deployment state and release worktrees
+.deploy/
