@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { usePreferences } from "./account/usePreferences";
 import { useAccount } from "./account/useAccount";
 import { Backdrop } from "./pages/Backdrop";
 import { CastSheet } from "./pages/CastSheet";
@@ -11,6 +12,8 @@ import "./pages/Front.css";
 /** 주소로 화면을 나눈다. 뒤로 가기와 새로고침이 그대로 동작한다. */
 export function App() {
   const account = useAccount();
+  const settings = usePreferences();
+  const { volume, backingVolume, guestNickname } = settings.preferences;
   const [location, setLocation] = useState(window.location.pathname + window.location.search);
   const path = location.split("?")[0];
   useEffect(() => {
@@ -27,13 +30,13 @@ export function App() {
   const query = new URLSearchParams(location.split("?")[1]);
   if (query.has("cast")) return <CastSheet />;
   // /?t=3.2 처럼 개발용 값이 붙은 기존 주소는 그대로 연주 화면을 연다
-  if (path === "/play" || (path === "/" && query.size > 0)) return <ScenePrototype guest={query.has("guest") || !account.user} onExit={home} />;
-  if (path === "/practice") return <ScenePrototype key="practice" practice onExit={home} />;
+  if (path === "/play" || (path === "/" && query.size > 0)) return <ScenePrototype guest={query.has("guest") || !account.user} guestNickname={guestNickname} volume={volume} backingVolume={backingVolume} onExit={home} />;
+  if (path === "/practice") return <ScenePrototype key="practice" practice volume={volume} backingVolume={backingVolume} onExit={home} />;
   const ranking = path === "/ranking";
   return (
     <>
       <Backdrop staring={!ranking} />
-      {ranking ? <Ranking onBack={home} /> : <Title account={account} onPlay={() => go("/play")} onGuest={() => go("/play?guest=1")} onPractice={() => go("/practice")} onRanking={() => go("/ranking")} />}
+      {ranking ? <Ranking onBack={home} /> : <Title account={account} settings={settings} onPlay={() => go("/play")} onGuest={() => go("/play?guest=1")} onPractice={() => go("/practice")} onRanking={() => go("/ranking")} />}
     </>
   );
 }

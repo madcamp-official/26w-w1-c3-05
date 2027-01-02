@@ -65,6 +65,8 @@ type Tracks = { backing: AudioBuffer } & Record<Sound, AudioBuffer>;
 export class ViolinSynth {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private output: GainNode | null = null;
+  private masterVolume = 1;
   /** 바이올린 소리. 바꾸면 다음 음부터 적용된다 */
   sound: Sound = "soft";
   private playing = new Set<AudioScheduledSourceNode>();
@@ -87,17 +89,26 @@ export class ViolinSynth {
   private ensure() {
     if (!this.ctx) {
       this.ctx = new AudioContext();
+      this.output = this.ctx.createGain();
+      this.output.gain.value = this.masterVolume;
+      this.output.connect(this.ctx.destination);
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.25;
-      this.master.connect(this.ctx.destination);
+      this.master.connect(this.output);
       this.autoBus = this.ctx.createGain();
       this.autoBus.gain.value = AUTO_GAIN * this.volume.auto;
       this.autoBus.connect(this.master);
       this.backingBus = this.ctx.createGain();
       this.backingBus.gain.value = BACKING_GAIN * this.volume.backing;
-      this.backingBus.connect(this.ctx.destination);
+      this.backingBus.connect(this.output);
     }
     return { ctx: this.ctx, master: this.master! };
+  }
+
+  /** 모든 소리(연주, 합주, 박수와 효과음)의 마스터 음량. */
+  setMasterVolume(ratio: number) {
+    this.masterVolume = Number.isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : 1;
+    if (this.output && this.ctx) this.output.gain.setTargetAtTime(this.masterVolume, this.ctx.currentTime, 0.02);
   }
 
   /** 자동 연주나 합주의 음량. 1이 기본값이다 */
@@ -260,7 +271,7 @@ export class ViolinSynth {
       source.buffer = buffers[i];
       const level = ctx.createGain();
       level.gain.value = gain;
-      source.connect(level).connect(ctx.destination);
+      source.connect(level).connect(this.output!);
       source.start(t + at);
       this.playing.add(source);
       source.onended = () => this.playing.delete(source);
@@ -283,7 +294,7 @@ export class ViolinSynth {
         gain.gain.setValueAtTime(0, at);
         gain.gain.linearRampToValueAtTime(CHIME_GAIN * level * part, at + 0.005);
         gain.gain.exponentialRampToValueAtTime(0.001, at + decay);
-        osc.connect(gain).connect(ctx.destination);
+        osc.connect(gain).connect(this.output!);
         osc.start(at);
         osc.stop(at + decay);
         this.playing.add(osc);

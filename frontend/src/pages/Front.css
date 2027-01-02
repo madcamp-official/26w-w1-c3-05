@@ -348,3 +348,33 @@
   cursor: pointer;
 }
 .ranking-member-note { margin: 0; font-size: 13px; color: #605943; }
+
+.title-toolbar .title-settings {
+  width: 44px;
+  padding: 0;
+  font: 26px/1 system-ui, sans-serif;
+  display: grid;
+  place-items: center;
+}
+.title-toolbar .title-settings:disabled { opacity: .5; cursor: wait; }
+.title-guest-name { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-section { padding: 16px 0; border-bottom: 1px solid #d8ccad; }
+.settings-account { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; font-size: 13px; color: #605943; }
+.settings-account h3 { margin: 0; color: var(--navy); font-size: 18px; }
+.settings-name-row { display: flex; gap: 8px; align-items: center; }
+.settings-name-row input { flex: 1; min-width: 0; }
+.settings-secondary { min-height: 44px; padding: 0 16px; border: 1px solid #b6ae9c; background: #fffdf8; border-radius: 2px; color: var(--navy); flex-shrink: 0; }
+.settings-secondary:hover { background: #f1e6c9; }
+.account-dialog .settings-feedback { margin: 0; font-size: 13px; color: #28633f; text-shadow: none; }
+.settings-range span { display: flex; align-items: center; justify-content: space-between; }
+.settings-range output { font-variant-numeric: tabular-nums; color: #805b1a; }
+.settings-range input { width: 100%; margin: 6px 0; accent-color: #927024; cursor: pointer; }
+.settings-actions { display: flex; justify-content: flex-end; gap: 10px; padding-top: 18px; }
+.settings-actions .account-primary { flex: 1; }
+@media (max-width: 420px) { .title-guest-name { display: none; } }
+
+.settings-name-field { display: grid; gap: 6px; }
+@media (min-width: 601px) and (max-width: 720px) {
+  .title nav { gap: 8px; }
+  .title nav button { min-width: 0; padding: 0 16px; font-size: 17px; }
+}

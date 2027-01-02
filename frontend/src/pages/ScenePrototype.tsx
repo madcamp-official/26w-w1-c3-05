@@ -133,7 +133,7 @@ function CameraRig({ view }: { view: View }) {
   return <OrbitControls makeDefault enableDamping={false} enabled={view !== "seat"} />;
 }
 
-export function ScenePrototype({ practice = false, guest = false, onExit }: { practice?: boolean; guest?: boolean; onExit: () => void }) {
+export function ScenePrototype({ practice = false, guest = false, guestNickname = "게스트", volume = 100, backingVolume = 100, onExit }: { practice?: boolean; guest?: boolean; guestNickname?: string; volume?: number; backingVolume?: number; onExit: () => void }) {
   const synth = useMemo(() => new ViolinSynth(), []);
   const [view, setView] = useState<View>(initialView in VIEWS ? initialView : "seat");
   const [gauge, setGauge] = useState(Number(query.get("gauge") ?? 70));
@@ -141,7 +141,9 @@ export function ScenePrototype({ practice = false, guest = false, onExit }: { pr
   const [open, setOpen] = useState(false);
   const [hints, setHints] = useState(query.get("hints") !== "0");
   /** 자동 연주와 다른 악기 합주의 음량(%). 100이 기본값 */
-  const [volumes, setVolumes] = useState({ auto: 100, backing: 100 });
+  const [volumes, setVolumes] = useState({ auto: 100, backing: backingVolume });
+  useEffect(() => { synth.setMasterVolume(volume / 100); }, [synth, volume]);
+  useEffect(() => { synth.setVolume("backing", backingVolume / 100); }, [synth, backingVolume]);
   const [pressed, setPressed] = useState<string | null>(null);
   /** 연주 화면. 기본은 떨어지는 노트이고 ?mode=sheet 이면 악보로 연다 */
   const [mode, setMode] = useState<"notes" | "sheet">(query.get("mode") === "sheet" ? "sheet" : "notes");
@@ -285,7 +287,7 @@ export function ScenePrototype({ practice = false, guest = false, onExit }: { pr
       <section className={`sheet${mode === "notes" ? " lanes" : ""}${away ? " away" : ""}`} inert={away} aria-label={mode === "notes" ? "연주 레인" : "악보"}>
         <header>
           {practice && <em>연습 중 · 틀려도 끝나지 않아요</em>}
-          {!practice && guest && <em>게스트 · 랭킹 제외</em>}
+          {!practice && guest && <em>{guestNickname} · 게스트 연주 (랭킹 제외)</em>}
           <b>Canon In D</b>
           <span>Johann Pachelbel</span>
         </header>
