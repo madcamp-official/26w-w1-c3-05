@@ -133,7 +133,7 @@ function CameraRig({ view }: { view: View }) {
   return <OrbitControls makeDefault enableDamping={false} enabled={view !== "seat"} />;
 }
 
-export function ScenePrototype({ practice = false, onExit }: { practice?: boolean; onExit: () => void }) {
+export function ScenePrototype({ practice = false, guest = false, onExit }: { practice?: boolean; guest?: boolean; onExit: () => void }) {
   const synth = useMemo(() => new ViolinSynth(), []);
   const [view, setView] = useState<View>(initialView in VIEWS ? initialView : "seat");
   const [gauge, setGauge] = useState(Number(query.get("gauge") ?? 70));
@@ -285,6 +285,7 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
       <section className={`sheet${mode === "notes" ? " lanes" : ""}${away ? " away" : ""}`} inert={away} aria-label={mode === "notes" ? "연주 레인" : "악보"}>
         <header>
           {practice && <em>연습 중 · 틀려도 끝나지 않아요</em>}
+          {!practice && guest && <em>게스트 · 랭킹 제외</em>}
           <b>Canon In D</b>
           <span>Johann Pachelbel</span>
         </header>

@@ -336,3 +336,15 @@
   .title nav button { min-height: 46px; font-size: 17px; }
   .account-paper { padding: 18px 18px 16px; }
 }
+
+.title-guest-link {
+  border: 0;
+  background: rgb(11 18 48 / 0.75);
+  color: var(--cream);
+  padding: 6px 12px;
+  font: 700 14px var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.ranking-member-note { margin: 0; font-size: 13px; color: #605943; }
