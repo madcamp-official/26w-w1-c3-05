@@ -12,7 +12,7 @@ from app.core.exceptions import register_exception_handlers
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     config = settings or Settings()
-    api = FastAPI(title=config.app_name, version="1.3.0")
+    api = FastAPI(title=config.app_name, version="1.4.0")
     api.state.chart_catalog = (
         ChartCatalog.from_file(BACKEND_ROOT / config.chart_catalog_path)
         if config.chart_catalog_path else ChartCatalog()

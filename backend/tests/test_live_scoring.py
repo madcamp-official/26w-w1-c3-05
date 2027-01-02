@@ -30,7 +30,7 @@ def test_registered_play(instrument, difficulty, tmp_path):
     path.write_text(json.dumps([dict(row, total_notes=10)]))
     play = LivePlay.model_validate_json(json.dumps(data(**row)))
     result = score_live_play(play, ChartCatalog.from_file(path))
-    assert (result.result, result.grade, result.score) == ("CLEAR", "S", 1000)
+    assert (result.result, result.grade, result.score) == ("CLEAR", "S", 100_000)
     assert result.accuracy == 100 and result.max_combo == 10
 
 
@@ -75,7 +75,7 @@ def test_early_game_over(metadata):
     play = LivePlay(**data(judgments=["PERFECT"] + ["MISS"] * 8))
     result = score_live_play(play, ChartCatalog([metadata]))
     assert result.result == "GAME_OVER" and result.final_gauge == 0
-    assert result.score == 100 and result.accuracy == 11.11
+    assert result.score == 10_000 and result.accuracy == 10
     assert result.judged_count == 9 and result.total_notes == 10
 
 

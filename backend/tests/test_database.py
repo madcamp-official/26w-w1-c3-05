@@ -38,7 +38,7 @@ def db(database):
 def make_record(user_id, **changes):
     data = dict(
         user_id=user_id, play_id=uuid4(), chart_id="test-normal-v1",
-        instrument="violin", difficulty="normal", score=810, max_combo=7,
+        instrument="violin", difficulty="normal", score=81_000, max_combo=7,
         perfect_count=6, great_count=2, good_count=1, wrong_count=1,
         miss_count=0, remaining_gauge=76, is_cleared=True,
         progress=100.0,
@@ -77,15 +77,15 @@ def test_roundtrip_and_rename(db):
     db.commit()
     assert user.records == [record]
     assert record.user.nickname == "단원"
-    assert record.accuracy == Decimal("81.00")
+    assert record.accuracy == Decimal("81.000")
     assert len(record.judgments) == 10
     assert record.best_snapshot["is_new_best"]
     assert record.played_at.utcoffset().total_seconds() == 0
-    record.score = 910
+    record.score = 82_727
     record.perfect_count += 1
     record.judgments = [*record.judgments, "PERFECT"]
     db.commit()
-    assert record.accuracy == Decimal("82.73")
+    assert record.accuracy == Decimal("82.727")
 
 
 def test_user_scoped_play_id(db):
@@ -121,7 +121,7 @@ def test_game_over(db):
 
 @pytest.mark.parametrize("invalid", [
     {"difficulty": "unknown"}, {"instrument": "drum"}, {"score": -1},
-    {"score": 100001}, {"score": 811}, {"remaining_gauge": 0},
+    {"score": 100001}, {"remaining_gauge": 0},
     {"remaining_gauge": 101}, {"is_cleared": False}, {"progress": None},
     {"max_combo": 11}, {"miss_count": -1},
 ])
@@ -150,14 +150,19 @@ def test_migrate_existing_record(database):
                       3, 1, 1, 1, 0, 0, 1, 73, 1, 100, CURRENT_TIMESTAMP, ?, '{}')
         """, (uuid4().hex, user_id.hex, uuid4().hex,
               json.dumps(["GOOD", "EXTRA", "GREAT", "PERFECT"])))
-    command.upgrade(config, "head")
+    command.upgrade(config, "0002")
     assert "extra_hits" not in {c["name"] for c in inspect(engine).get_columns("play_records")}
     with Session(engine) as session:
         record = session.scalars(select(PlayRecord)).one()
         assert record.user_id == user_id
         assert record.judgments == ["GOOD", "GREAT", "PERFECT"]
         assert record.score == 230
-        assert record.accuracy == Decimal("76.67")
+    # The chart's note count is unknown, so 0003 must not guess a new score.
+    with pytest.raises(ValueError, match="must be empty"):
+        command.upgrade(config, "head")
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0002"
+        assert conn.exec_driver_sql("SELECT score, accuracy FROM play_records").one() == (230, 76.67)
     command.downgrade(config, "0001")
     with engine.connect() as conn:
         assert conn.exec_driver_sql("SELECT score, extra_hits FROM play_records").one() == (76667, 0)

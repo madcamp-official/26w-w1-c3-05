@@ -62,7 +62,7 @@ def test_record_response_and_retry(client):
     body = play(judgment="GOOD")
     saved = save(client, body)
     r = saved["record"]
-    assert r["score"] == 500 and r["accuracy"] == 50 and r["grade"] == "F"
+    assert r["score"] == 50_000 and r["accuracy"] == 50 and r["grade"] == "D"
     assert r["final_gauge"] == 70 and r["max_combo"] == 10 and r["result"] == "CLEAR"
     assert r["counts"] == dict(GOOD=10, PERFECT=0, GREAT=0, WRONG=0, MISS=0)
     assert r["played_at"].endswith("Z") and r["play_id"] == body["play_id"]
@@ -70,7 +70,7 @@ def test_record_response_and_retry(client):
     assert saved["is_new_best"] and saved["is_new_instrument_best"]
     assert saved["previous_best_score"] is saved["previous_instrument_best_score"] is None
     second = save(client, play())
-    assert second["previous_instrument_best_score"] == second["previous_best_score"] == 500
+    assert second["previous_instrument_best_score"] == second["previous_best_score"] == 50_000
     client.app.state.chart_catalog = ChartCatalog()
     retry = client.post(URL, json=dict(reversed(list(body.items()))))
     assert retry.status_code == 200 and retry.json() == saved
@@ -100,11 +100,11 @@ def test_game_over_and_best(client):
     assert top["previous_best_score"] is None
     other = save(client, play("violin", judgment="GREAT"))
     assert not other["is_new_best"] and other["is_new_instrument_best"]
-    assert other["previous_best_score"] == 1000 and other["previous_instrument_best_score"] is None
+    assert other["previous_best_score"] == 100_000 and other["previous_instrument_best_score"] is None
     assert save(client, play(difficulty="hard", judgment="GOOD"))["is_new_best"]
     assert not save(client, play())["is_new_best"]
     later = save(client, play(judgments=["MISS"] * 7))
-    assert later["previous_best_score"] == later["previous_instrument_best_score"] == 1000
+    assert later["previous_best_score"] == later["previous_instrument_best_score"] == 100_000
     assert client.get(BEST, params=query).json()["best"] == top["record"]
     query["instrument"] = "violin"
     assert client.get(BEST, params=query).json()["best"] == other["record"]
@@ -200,7 +200,7 @@ def test_unconfigured_catalog(client):
     assert client.get(ME).json()["total"] == 0
 
 
-def test_same_score_higher_accuracy_and_configured_catalog(client, tmp_path):
+def test_same_score_higher_combo_and_configured_catalog(client, tmp_path):
     import json
 
     path = tmp_path / "metadata.json"
@@ -209,9 +209,10 @@ def test_same_score_higher_accuracy_and_configured_catalog(client, tmp_path):
         for key, count in [("short", 5), ("long", 10)]
     ]))
     client.app.state.chart_catalog = create_app(Settings(chart_catalog_path=path)).state.chart_catalog
-    save(client, play(chart_id="long", judgment="GOOD"))
-    better = save(client, play(chart_id="short", judgments=["PERFECT"] * 5))
-    assert better["is_new_best"] and better["previous_best_score"] == 500
+    save(client, play(chart_id="short", judgments=["GOOD"] * 5))
+    better = save(client, play(chart_id="long", judgment="GOOD"))
+    assert better["record"]["score"] == better["previous_best_score"] == 50_000
+    assert better["is_new_best"]
     assert client.get(BEST+"?difficulty=normal").json()["best"] == better["record"]
 
 

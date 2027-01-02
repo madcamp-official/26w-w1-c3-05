@@ -10,7 +10,7 @@ from app.schemas.live_play import LivePlay
 from app.schemas.record import RecordPublic, RecordsPage, SaveRecordResponse
 from app.schemas.scoring import JudgmentCounts
 from app.services.live_scoring import ChartCatalog, score_live_play
-from app.services.scoring_service import ScoringValidationError, grade_from_accuracy
+from app.services.scoring_service import ScoringValidationError, grade_from_score
 
 
 def public_record(row: PlayRecord) -> RecordPublic:
@@ -19,7 +19,7 @@ def public_record(row: PlayRecord) -> RecordPublic:
         difficulty=row.difficulty, chart_id=row.chart_id,
         result=GameResult.CLEAR if row.is_cleared else GameResult.GAME_OVER,
         score=row.score, accuracy=float(row.accuracy),
-        grade=grade_from_accuracy(float(row.accuracy)), max_combo=row.max_combo,
+        grade=grade_from_score(row.score), max_combo=row.max_combo,
         final_gauge=row.remaining_gauge, played_at=row.played_at,
         counts=JudgmentCounts(
             PERFECT=row.perfect_count, GREAT=row.great_count, GOOD=row.good_count,
@@ -42,7 +42,7 @@ def best_record(db: Session, user_id: UUID, difficulty: Difficulty,
     return db.scalar(
         select(PlayRecord)
         .where(*_filters(user_id, difficulty, instrument), PlayRecord.is_cleared.is_(True))
-        .order_by(PlayRecord.score.desc(), PlayRecord.accuracy.desc(),
+        .order_by(PlayRecord.score.desc(), PlayRecord.max_combo.desc(),
                   PlayRecord.played_at, PlayRecord.id)
         .limit(1)
     )

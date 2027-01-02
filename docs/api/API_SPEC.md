@@ -1,11 +1,12 @@
 # MADchestra API 명세서
 
-**현재 버전: v1.3** · 2027/01/01 · 작성자 나연우
+**현재 버전: v1.4** · 2027/01/02 · 작성자 나연우
 
 ## 변경 이력
 
 | 버전 | 수정일 | 작성자 | 변경 내용 |
 |---|---|---|---|
+| v1.4 | 2027/01/02 | 나연우 | 점수를 100,000점 만점으로 통일하고 정확도·등급을 점수 기준으로 변경, F등급 제거, 동점 시 최대 콤보로 비교 |
 | v1.3 | 2027/01/01 | 나연우 | 기능명세서 기준으로 판정·점수·게이지·콤보·등급 규칙 통일, EXTRA 제거, 난이도별 게이지 정책 제거, Enum 및 기록 필드 수정 |
 | v1.2 | 2027/01/01 | 나연우 | 프론트엔드 및 백엔드 연동 기준 확립, 난이도와 추가 입력 이벤트를 반영한 필드 정의, 요청·응답 타입, DB 매핑 및 검증 예시 추가 |
 | v1.1 | 2027/01/01 | 신채훈 | 난이도 필드 및 조회 조건 추가, 점수·정확도·등급 기준 변경, 추가 입력 이벤트 처리, 난이도별 최고 기록과 랭킹 구분 |
@@ -37,14 +38,14 @@
 | 06 | `BestQuery` | `BestResponse` | best (기록이 없으면 null) |
 | 07 | `LeaderboardQuery` | `Page<RankingItem>` | items, page, size, total |
 
-**v1.3 주요 변경 사항**
+**v1.3~v1.4 주요 변경 사항**
 
 - API-04의 `judgments`에는 `PERFECT`, `GREAT`, `GOOD`, `WRONG`, `MISS`만 전송한다. `EXTRA` 및 `extra_hits` 필드는 요청·응답·DB 매핑에서 제거한다.
 - 난이도는 악보 및 기록 분류에만 사용하며 인내심 증감량은 모든 난이도에서 동일하게 적용한다.
-- 점수는 판정별 기본 점수의 합계로 계산한다. PERFECT 100점, GREAT 80점, GOOD 50점, WRONG·MISS 0점이다.
-- 정확도는 `score / (판정된 음표 수 × 100) × 100`으로 계산한다.
+- 점수는 음표 수와 관계없이 100,000점 만점이다. 판정 비중은 PERFECT 100%, GREAT 80%, GOOD 50%, WRONG·MISS 0%다. (v1.4)
+- 정확도(%)는 `score / 1,000`이다. (v1.4)
 - 콤보는 PERFECT·GREAT·GOOD에서 1 증가하고 WRONG·MISS에서 0으로 초기화한다. 콤보 점수 보너스는 없다.
-- 등급은 기능명세서 기준 S·A·B·C·D·F를 사용한다.
+- 등급은 기능명세서 기준 S·A·B·C·D를 사용하며 점수로 판단한다. (v1.4)
 - 프론트는 실시간 판정과 화면 표시를 담당한다. 결과 저장 성공 후 서버가 반환한 `record`를 최종 결과로 사용한다.
 
 ## 공통 규칙
@@ -76,7 +77,7 @@
 | `Mode` | `PRACTICE`, `LIVE` | 게임 모드. API-04는 LIVE만 허용 |
 | `Judgment` | `PERFECT`, `GREAT`, `GOOD`, `WRONG`, `MISS` | 음표 판정 |
 | `Result` | `CLEAR`, `GAME_OVER` | 공연 결과 |
-| `Grade` | `S`, `A`, `B`, `C`, `D`, `F` | 최종 등급 |
+| `Grade` | `S`, `A`, `B`, `C`, `D` | 최종 등급 |
 
 `EXTRA`는 v1.3에서 제거한다. `JudgmentEvent`도 별도로 사용하지 않고 `Judgment`만 사용한다. 프론트엔드 TypeScript 타입과 백엔드 Python Enum은 위 허용값을 동일하게 유지한다.
 
@@ -245,9 +246,9 @@
     "difficulty": "normal",
     "chart_id": "canon-normal-v1",
     "result": "CLEAR",
-    "score": 810,
+    "score": 81000,
     "accuracy": 81.0,
-    "grade": "B",
+    "grade": "C",
     "max_combo": 9,
     "final_gauge": 76,
     "counts": {
@@ -285,9 +286,9 @@ API-04의 `record`, API-05의 `items[]`, API-06의 `best`가 같은 구조를 �
 | difficulty | string | easy, normal, hard |
 | chart_id | string | 검증에 사용한 악보 버전 |
 | result | string | CLEAR 또는 GAME_OVER |
-| score | integer | 판정별 기본 점수 합계. 0 이상이며 악보 전체 음표 수 × 100 이하 |
-| accuracy | number | 0~100. 판정된 음표 기준 백분율이며 소수점 이하 최대 2자리 |
-| grade | string | S, A, B, C, D, F |
+| score | integer | 100,000점 만점으로 환산한 점수. 0~100,000 |
+| accuracy | number | 0~100. 점수 ÷ 1,000이며 소수점 이하 최대 3자리 |
+| grade | string | S, A, B, C, D |
 | max_combo | integer | PERFECT·GREAT·GOOD의 연속 횟수 최댓값. WRONG과 MISS는 콤보를 0으로 초기화 |
 | final_gauge | integer | 종료 시 인내심. 게임 오버는 0, 클리어는 1~100 |
 | counts | object | PERFECT, GREAT, GOOD, WRONG, MISS 키를 모두 포함한다. 각 값은 0 이상의 정수 |
@@ -314,22 +315,22 @@ API-04의 `record`, API-05의 `items[]`, API-06의 `best`가 같은 구조를 �
 
 모든 난이도에 동일한 판정별 점수·게이지·콤보 정책을 적용한다. 난이도는 악보 및 기록 분류에만 사용한다.
 
-| 판정 | 점수 | 게이지 변화 | 콤보 |
+| 판정 | 점수 비중 | 게이지 변화 | 콤보 |
 |---|---:|---:|---|
-| PERFECT | 100 | +2 | +1 |
-| GREAT | 80 | +1 | +1 |
-| GOOD | 50 | 0 | +1 |
-| WRONG | 0 | -8 | 0으로 초기화 |
-| MISS | 0 | -10 | 0으로 초기화 |
+| PERFECT | 100% | +2 | +1 |
+| GREAT | 80% | +1 | +1 |
+| GOOD | 50% | 0 | +1 |
+| WRONG | 0% | -8 | 0으로 초기화 |
+| MISS | 0% | -10 | 0으로 초기화 |
 
 1. 인내심 게이지는 70에서 시작한다. 각 판정 직후 게이지 변화량을 적용하고 0~100 범위로 제한한다. 게이지가 0이 되는 즉시 `GAME_OVER`이며 이후 판정은 처리하지 않는다. 마지막 음표까지 게이지가 1 이상이면 `CLEAR`다.
-2. `score`는 judgments에 포함된 판정별 기본 점수의 합계다. PERFECT 100점, GREAT 80점, GOOD 50점, WRONG·MISS 0점으로 계산한다. 콤보 및 남은 게이지에 따른 점수 보너스는 없다.
-3. `accuracy`는 `score / (judged_count × 100) × 100`으로 계산한다. `judged_count`는 게임 오버 시 실제 판정이 완료된 음표 수이며, 클리어 시 악보 전체 음표 수다. 소수점 셋째 자리에서 반올림해 소수점 이하 두 자리까지 반환한다.
-4. 등급 Enum은 기능명세서에 따라 S, A, B, C, D, F를 사용한다. 점수 구간은 기존 API 초안의 기준을 이어받아 정확도 기준 S ≥ 95, A ≥ 90, B ≥ 80, C ≥ 70, D ≥ 60, F < 60으로 적용한다. 게임 오버도 등급을 산출하며 클리어 여부는 `result`로 구분한다.
+2. `score`는 `100,000 × (PERFECT 횟수 × 1.0 + GREAT 횟수 × 0.8 + GOOD 횟수 × 0.5) ÷ 악보의 전체 음표 수`다. 마지막에 한 번만 정수로 반올림한다. 콤보 및 남은 게이지에 따른 점수 보너스는 없다.
+3. `accuracy`는 `score / 1,000`이다. 97,400점이면 97.4다.
+4. 등급은 점수로 판단한다. S ≥ 97,000, A ≥ 95,000, B ≥ 90,000, C ≥ 80,000, D < 80,000이며 모든 난이도에서 같다. 게임 오버도 등급을 산출하며 클리어 여부는 `result`로 구분한다.
 5. 콤보는 PERFECT·GREAT·GOOD에서 1씩 증가한다. WRONG 또는 MISS가 발생하면 현재 콤보를 0으로 초기화한다. `max_combo`는 플레이 중 기록한 현재 콤보의 최댓값이다. 콤보에 따른 점수 배율이나 추가 점수는 적용하지 않는다.
 6. `final_gauge`는 공연 종료 시 게이지를 정수로 반올림한 값이다. `GAME_OVER`는 0이며 `CLEAR`는 1~100이다.
-7. 예시의 10음표 중 PERFECT 6회, GREAT 2회, GOOD 1회, WRONG 1회라면 점수는 `6×100 + 2×80 + 1×50 = 810`, 정확도는 `810 / (10×100) × 100 = 81.0%`, 등급은 B다. 게이지는 `70 + (6×2) + (2×1) - 8 = 76`이며, 최대 콤보는 연속 성공 구간에 따라 계산한다.
-8. 게임 오버 시 점수와 정확도는 실제로 판정된 음표까지만 계산한다. 아직 판정되지 않은 나머지 음표는 MISS로 임의 추가하지 않는다.
+7. 예시의 10음표 중 PERFECT 6회, GREAT 2회, GOOD 1회, WRONG 1회라면 점수는 `100,000 × (6×1.0 + 2×0.8 + 1×0.5) ÷ 10 = 81,000`, 정확도는 81.0%, 등급은 C다. 게이지는 `70 + (6×2) + (2×1) - 8 = 76`이며, 최대 콤보는 연속 성공 구간에 따라 계산한다.
+8. 게임 오버 시에도 악보의 전체 음표 수로 나누므로 남은 음표만큼 점수와 정확도가 낮아진다. 아직 판정되지 않은 나머지 음표를 MISS 횟수에 추가하지는 않는다.
 
 서버는 전달받은 판정 순서로 점수·게이지·콤보를 재계산한다. 원본 키 입력 시각은 전달받지 않으므로 클라이언트가 보고한 개별 판정의 시간적 진위까지 검증하지는 않는다.
 
@@ -364,9 +365,9 @@ page와 size는 요청한 페이지 번호와 페이지 크기다. total은 필�
       "difficulty": "normal",
       "chart_id": "canon-normal-v1",
       "result": "CLEAR",
-      "score": 810,
+      "score": 81000,
       "accuracy": 81.0,
-      "grade": "B",
+      "grade": "C",
       "max_combo": 9,
       "final_gauge": 76,
       "counts": {
@@ -411,9 +412,9 @@ page와 size는 요청한 페이지 번호와 페이지 크기다. total은 필�
     "difficulty": "normal",
     "chart_id": "canon-normal-v1",
     "result": "CLEAR",
-    "score": 810,
+    "score": 81000,
     "accuracy": 81.0,
-    "grade": "B",
+    "grade": "C",
     "max_combo": 9,
     "final_gauge": 76,
     "counts": {
@@ -446,7 +447,7 @@ page와 size는 요청한 페이지 번호와 페이지 크기다. total은 필�
 | nickname | string | 현재 닉네임 |
 | instrument, difficulty | 각각 string | 기록의 악기와 난이도 |
 | score, max_combo | 각각 integer | 최종 점수와 최대 콤보 |
-| accuracy | number | 판정된 음표 기준 백분율 |
+| accuracy | number | 점수 ÷ 1,000 (%) |
 | played_at | string (UTC) | 기록 저장 시각 |
 
 **Request Body** 없음
@@ -461,7 +462,7 @@ page와 size는 요청한 페이지 번호와 페이지 크기다. total은 필�
       "nickname": "연우",
       "instrument": "violin",
       "difficulty": "normal",
-      "score": 810,
+      "score": 81000,
       "accuracy": 81.0,
       "max_combo": 9,
       "played_at": "2027-01-01T01:10:00Z"
@@ -482,7 +483,7 @@ page와 size는 요청한 페이지 번호와 페이지 크기다. total은 필�
 ### 순위와 최고 기록의 공통 비교 순서
 
 1. 점수가 높은 기록
-2. 정확도가 높은 기록
+2. 최대 콤보가 높은 기록
 3. 서버에 먼저 저장된 기록(played_at 오름차순)
 4. 세 값까지 같으면 record_id의 문자열 오름차순
 
@@ -499,7 +500,7 @@ export type Judgment = 'PERFECT' | 'GREAT' | 'GOOD' | 'WRONG' | 'MISS';
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export type Mode = 'PRACTICE' | 'LIVE';
 export type Result = 'CLEAR' | 'GAME_OVER';
-export type Grade = 'S' | 'A' | 'B' | 'C' | 'D' | 'F';
+export type Grade = 'S' | 'A' | 'B' | 'C' | 'D';
 
 export type NicknameBody = { nickname: string };
 export type User = {
@@ -576,7 +577,7 @@ export type ErrorResponse = {
 | best_snapshot | 기록 저장 응답의 갱신 여부와 이전 점수 4개 | 같은 요청을 재전송해도 최초 결과 유지 |
 | difficulty | difficulty | 기존 PlayRecords에 추가할 열. 저장 필수. 조회 조건은 API별로 다르며 값은 easy, normal, hard |
 
-| score | score | 판정별 기본 점수 합계 저장 |
-| accuracy | accuracy | 판정된 음표 기준 백분율 저장. DB에 보관하면 DECIMAL(5,2) 사용 |
+| score | score | 100,000점 만점 점수 저장 |
+| accuracy | accuracy | 점수 ÷ 1,000으로 계산한 생성 열. DECIMAL(6,3) |
 
 그 외 같은 이름의 필드는 그대로 매핑한다. 기존 DB에 난이도가 없는 경우 과거 기록의 난이도 매핑을 확인한 후 필수 제약을 적용한다. 최고 기록과 랭킹은 난이도별로 조회한다.
