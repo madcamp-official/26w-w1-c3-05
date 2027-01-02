@@ -2,6 +2,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { type RefObject, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Object3D, type PerspectiveCamera, Vector3 } from "three";
+import { FallingNotes } from "../components/FallingNotes";
 import { Hud } from "../components/Hud";
 import { ScoreSheet } from "../components/ScoreSheet";
 import { SOUNDS, type Sound } from "../game/audio/violinSamples";
@@ -93,6 +94,8 @@ export function ScenePrototype() {
   const [open, setOpen] = useState(false);
   const [hints, setHints] = useState(query.get("hints") !== "0");
   const [pressed, setPressed] = useState<string | null>(null);
+  /** 연주 화면. 기본은 떨어지는 노트이고 ?mode=sheet 이면 악보로 연다 */
+  const [mode, setMode] = useState<"notes" | "sheet">(query.get("mode") === "sheet" ? "sheet" : "notes");
   const live = useRef<Live>({ songTime: null, gauge, glanceUntil: -1, clock: 0, manual: null });
   const seats = useMemo(() => [...violinSeats(violins), ...OTHER_SEATS], [violins]);
   const mood = moodOf(gauge);
@@ -184,14 +187,18 @@ export function ScenePrototype() {
         onResume={resume}
       />
 
-      <section className="sheet" aria-label="악보">
+      <section className={mode === "notes" ? "sheet lanes" : "sheet"} aria-label={mode === "notes" ? "연주 레인" : "악보"}>
         <header>
           <b>Canon In D</b>
           <span>Johann Pachelbel</span>
         </header>
         {game.failed && <p role="alert">음원을 불러오지 못했어요. 새로고침해 주세요.</p>}
         <div className="stage">
-          <ScoreSheet time={time} markOf={game.markOf} hints={hints} preview={game.from} />
+          {mode === "notes" ? (
+            <FallingNotes time={time} markOf={game.markOf} preview={game.from} pressed={pressed} />
+          ) : (
+            <ScoreSheet time={time} markOf={game.markOf} hints={hints} preview={game.from} />
+          )}
           {status === "paused" && (
             <div className="overlay">
               <h2>일시정지</h2>
@@ -245,6 +252,19 @@ export function ScenePrototype() {
               {status === "listening" ? "듣기 멈추기" : "악보 들어보기"}
             </button>
             <label>
+              화면
+              <select
+                value={mode}
+                onChange={(e) => {
+                  setMode(e.target.value as "notes" | "sheet");
+                  e.target.blur();
+                }}
+              >
+                <option value="notes">떨어지는 노트</option>
+                <option value="sheet">악보</option>
+              </select>
+            </label>
+            <label>
               판정
               <select
                 value={game.level}
@@ -260,17 +280,19 @@ export function ScenePrototype() {
                 ))}
               </select>
             </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={hints}
-                onChange={(e) => {
-                  setHints(e.target.checked);
-                  e.target.blur();
-                }}
-              />
-              자판 힌트
-            </label>
+            {mode === "sheet" && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={hints}
+                  onChange={(e) => {
+                    setHints(e.target.checked);
+                    e.target.blur();
+                  }}
+                />
+                자판 힌트
+              </label>
+            )}
             <label>
               바이올린 소리
               <select
@@ -381,7 +403,8 @@ export function ScenePrototype() {
         )}
       </aside>
 
-      <ul className="keys">
+      {/* 노트 화면에는 레인 아래에 키가 적혀 있다 */}
+      <ul className="keys" hidden={mode === "notes"}>
         {KEY_NOTES.map((k) => (
           <li key={k.key} className={pressed === k.key ? "on" : ""}>
             <b>{k.key}</b>
