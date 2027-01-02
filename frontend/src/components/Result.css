@@ -1,5 +1,9 @@
+/* 악보·레인 판 안에만 띄워서 오케스트라 장면은 가리지 않는다 */
+.sheet:has(.result-screen) .stage {
+  min-height: clamp(330px, 46vh, 420px);
+}
 .result-screen {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: 20;
   display: flex;
@@ -7,7 +11,7 @@
   align-items: center;
   justify-content: safe center;
   overflow: auto;
-  padding: 16px;
+  padding: 10px;
   background: radial-gradient(ellipse at 50% 30%, rgb(24 34 78 / 0.86), rgb(5 7 20 / 0.95) 75%);
   color: #fff;
   font-family: var(--score);
@@ -31,7 +35,7 @@
   --glow: rgb(160 170 190 / 0.5);
   /* 기울어진 글자가 잘리지 않게 좌우에 여유를 둔다 */
   padding: 0 0.15em;
-  font-size: clamp(120px, 30vh, 250px);
+  font-size: clamp(84px, 15vh, 150px);
   font-weight: 900;
   line-height: 1;
   background: linear-gradient(180deg, var(--from) 20%, var(--to) 55%, var(--from) 78%, var(--to));
@@ -64,7 +68,7 @@
   letter-spacing: 0.25em;
 }
 .result-score dd {
-  font-size: 56px;
+  font-size: 32px;
   font-weight: 900;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
@@ -76,22 +80,22 @@
   text-align: center;
 }
 .result-sub dd {
-  font-size: 26px;
+  font-size: 18px;
 }
 .result-counts {
-  width: min(320px, 100%);
-  margin-top: 14px !important;
+  display: flex;
+  gap: 16px;
+  margin-top: 10px !important;
 }
 .result-counts div {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  padding: 3px 4px;
-  border-bottom: 1px solid rgb(255 255 255 / 0.14);
+  display: grid;
+  justify-items: center;
 }
-.result-counts dt,
+.result-counts dt {
+  font-size: 13px;
+}
 .result-counts dd {
-  font-size: 20px;
+  font-size: 18px;
   font-variant-numeric: tabular-nums;
 }
 .result-counts [data-judgment] dt {
@@ -102,10 +106,10 @@
 .result-actions {
   display: flex;
   gap: 12px;
-  margin-top: 20px;
+  margin-top: 12px;
 }
-.result-actions button {
-  min-height: 40px;
+.sheet .result-actions button {
+  min-height: 34px;
   padding: 0 22px;
   border: 1px solid #5d6da8;
   border-radius: 4px;
@@ -114,12 +118,12 @@
   font: 700 15px var(--text);
   cursor: pointer;
 }
-.result-actions button.primary {
+.sheet .result-actions button.primary {
   background: var(--foil);
   border-color: var(--gold);
   color: var(--navy);
 }
-.result-actions button:focus-visible {
+.sheet .result-actions button:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
 }

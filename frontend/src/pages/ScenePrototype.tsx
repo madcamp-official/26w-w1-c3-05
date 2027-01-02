@@ -298,9 +298,8 @@ export function ScenePrototype() {
           </footer>
         )}
         <Judgment countdown={game.countdown} last={board.last} />
+        {(status === "over" || status === "clear") && <Result board={board} over={status === "over"} onRetry={start} onClose={stop} />}
       </section>
-
-      {(status === "over" || status === "clear") && <Result board={board} over={status === "over"} onRetry={start} onClose={stop} />}
 
       <aside className="panel">
         <button
