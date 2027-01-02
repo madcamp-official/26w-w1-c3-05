@@ -9,7 +9,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from deploy import DB_SNAPSHOT, Deployer, ci_passed
+from deploy import DB_SNAPSHOT, WORKFLOW, Deployer, ci_passed
 
 OLD = "a" * 40
 NEW = "b" * 40
@@ -59,6 +59,15 @@ class DeployTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.deployer = FakeDeployer(Path(self.temp.name))
         self.state = self.deployer.load()
+
+    def test_latest_fetches_dev_only(self):
+        deployer = Deployer(Path(self.temp.name), "test-project", 8080)
+        with patch.object(deployer, "git", side_effect=[None, NEW]) as git:
+            self.assertEqual(deployer.latest(), NEW)
+        from unittest.mock import call
+        self.assertEqual(git.call_args_list, [
+            call("fetch", "--no-tags", "origin", "+refs/heads/dev:refs/remotes/origin/dev"),
+            call("rev-parse", "refs/remotes/origin/dev", capture=True)])
 
     def test_waits_for_ci(self):
         with patch("deploy.ci_passed", return_value=False):
@@ -188,7 +197,7 @@ class SnapshotTests(unittest.TestCase):
 
 class GateTests(unittest.TestCase):
     def run_gate(self, **changes):
-        run = dict(head_sha=NEW, head_branch="main", event="push",
+        run = dict(path=WORKFLOW, head_sha=NEW, head_branch="dev", event="push",
                    status="completed", conclusion="success")
         run.update(changes)
         with patch("deploy.urllib.request.urlopen",
@@ -197,10 +206,19 @@ class GateTests(unittest.TestCase):
 
     def test_exact_success_only(self):
         self.assertTrue(self.run_gate())
-        for key, value in (("head_sha", OLD), ("head_branch", "dev"), ("event", "pull_request"),
+        for key, value in (("path", ".github/workflows/other.yml"), ("head_sha", OLD), ("head_branch", "main"), ("event", "pull_request"),
                            ("status", "in_progress"), ("conclusion", "failure")):
             with self.subTest(key=key):
                 self.assertFalse(self.run_gate(**{key: value}))
+
+    def test_other_workflow_cannot_hide_newest_ci_failure(self):
+        run = dict(path=WORKFLOW, head_sha=NEW, head_branch="dev", event="push",
+                   status="completed", conclusion="success")
+        runs = [dict(run, path=".github/workflows/other.yml"),
+                dict(run, conclusion="failure"), run]
+        with patch("deploy.urllib.request.urlopen", return_value=io.BytesIO(
+                json.dumps({"workflow_runs": runs}).encode())):
+            self.assertFalse(ci_passed(NEW))
 
     def test_network_error_is_not_approval(self):
         with patch("deploy.urllib.request.urlopen", side_effect=OSError("offline")):

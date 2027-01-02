@@ -3,8 +3,8 @@
 캠프 VM은 VPN 내부에 있으므로 GitHub Actions가 VM으로 SSH 접속하는 대신, VM이 GitHub를 주기적으로 조회하는 pull 방식으로 배포한다. 기존 Cloudflare Tunnel과 nginx, FastAPI, SQLite Docker Compose 구조는 유지한다.
 
 ```
-feature PR / dev push → GitHub Actions: backend · frontend · Compose 통합 테스트
-dev → main PR merge  → 동일한 CI (main의 정확한 commit SHA)
+feature PR → GitHub Actions: backend · frontend · Compose 통합 테스트
+PR → dev merge/push → CI (dev의 정확한 commit SHA)
                              ↑ 60초마다 조회 (HTTPS)
 캠프 VM systemd timer → CI 성공 확인 → 격리된 release worktree에서 이미지 빌드
                        → nginx, backend 중지 → SQLite 백업
@@ -17,18 +17,19 @@ PR의 코드는 공유 GitHub-hosted runner에서만 실행된다. VM에는 self
 ## 1. GitHub에서
 
 - `ci-cd` → `dev` PR을 검토 후 머지한다.
-- 출시할 때 `dev` → `main` PR을 검토 후 머지한다.
-- 가능하면 조직 관리자에게 main의 직접 Push 제한 및 이 워크플로의 backend/frontend/deployment 성공 검사를 필수로 설정해 달라고 요청한다.
-- **main의 push CI가 성공한 커밋만 배포한다.** dev/PR CI 성공만으로 운영 서버가 변경되지 않는다.
+- 개발·통합·캠프 VM 배포의 기준 브랜치는 항상 `dev`다.
+- 최종 제출/완료 때만 `dev` → `main` PR을 검토 후 머지한다. main의 CI는 최종 검증용이며 자동 배포를 트리거하지 않는다.
+- 가능하면 조직 관리자에게 dev와 main의 직접 Push 제한 및 이 워크플로의 backend/frontend/deployment 성공 검사를 필수로 설정해 달라고 요청한다.
+- **dev의 push CI가 성공한 정확한 커밋만 배포한다.** feature 브랜치, PR, main의 CI 성공만으로는 캠프 VM이 변경되지 않는다.
 
 ## 2. VM에서 최초 1회
 
 캠프 VPN으로 VM에 접속한 뒤, Docker Engine과 Compose v2(`up --wait` 지원), Git, Python 3.10 이상, systemd가 설치되어 있고 현재 계정이 Docker에 접근할 수 있어야 한다. Cloudflare Tunnel은 기존 주소와 같은 포트(기본 8080)를 가리키도록 한다.
 
-**새 서버라면** main 병합 후:
+**새 서버라면** dev 병합 후:
 
 ```bash
-git clone https://github.com/madcamp-official/26w-w1-c3-05.git
+git clone --branch dev --single-branch https://github.com/madcamp-official/26w-w1-c3-05.git
 cd 26w-w1-c3-05
 bash scripts/install_cicd.sh
 journalctl -u madchestra-cicd.service -f

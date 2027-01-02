@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run on the camp Linux VM as the non-root deployment user, after merge to main.
+# Run on the camp Linux VM as the non-root deployment user, after merge to dev.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -14,7 +14,7 @@ done
 if systemctl is-active --quiet madchestra-deploy.timer; then
     fail "이전 자동 배포 타이머(madchestra-deploy.timer)가 실행 중입니다. 운영 담당자가 중지한 뒤 재시도하세요."
 fi
-[[ -f compose.yaml ]] || fail "main에 배포 변경사항이 병합되었는지 확인하세요."
+[[ -f compose.yaml ]] || fail "dev에 배포 변경사항이 병합되었는지 확인하세요."
 docker compose version >/dev/null
 docker info >/dev/null || fail "Docker 데몬에 접근할 권한이 필요합니다."
 [[ -z "$(git status --porcelain)" ]] || fail "배포용 클론에 커밋하지 않은 변경이 있습니다."
@@ -47,7 +47,7 @@ UNIT
 
 sudo tee /etc/systemd/system/madchestra-cicd.timer >/dev/null <<'UNIT'
 [Unit]
-Description=Poll GitHub for a CI-approved main release
+Description=Poll GitHub for a CI-approved dev release
 
 [Timer]
 OnBootSec=30s

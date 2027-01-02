@@ -1,3 +1,5 @@
+# Only successful dev push runs are used by the VM deployer.
+# main runs CI for final verification only.
 name: CI / deployment gate
 
 on:

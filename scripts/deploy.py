@@ -16,7 +16,8 @@ from uuid import uuid4
 
 LOG = logging.getLogger("madchestra-deploy")
 SLUG = "madcamp-official/26w-w1-c3-05"
-WORKFLOW = "ci-cd.yml"
+WORKFLOW = ".github/workflows/ci-cd.yml"
+DEPLOY_BRANCH = "dev"
 SHA = re.compile(r"[a-f0-9]{40}")
 PROJECT = re.compile(r"[a-z0-9][a-z0-9_-]*")
 OVERRIDE = """services:
@@ -71,8 +72,8 @@ def atomic_write(path, data):
 
 
 def ci_passed(sha):
-    query = urllib.parse.urlencode({"head_sha": sha, "branch": "main", "event": "push", "per_page": 1})
-    url = f"https://api.github.com/repos/{SLUG}/actions/workflows/{WORKFLOW}/runs?{query}"
+    query = urllib.parse.urlencode({"head_sha": sha, "branch": DEPLOY_BRANCH, "event": "push", "per_page": 100})
+    url = f"https://api.github.com/repos/{SLUG}/actions/runs?{query}"
     request = urllib.request.Request(url, headers={
         "Accept": "application/vnd.github+json",
         "User-Agent": "madchestra-vm-deployer",
@@ -83,12 +84,15 @@ def ci_passed(sha):
     except (OSError, ValueError, KeyError) as exc:
         LOG.warning("CI status unavailable, not deploying: %s", exc)
         return False
-    # Fail closed, even when the API returns a run that does not match the request.
-    return bool(runs and runs[0].get("head_sha") == sha
-                and runs[0].get("head_branch") == "main"
-                and runs[0].get("event") == "push"
-                and runs[0].get("status") == "completed"
-                and runs[0].get("conclusion") == "success")
+    # Use repository runs because this workflow lives on dev before the final main merge.
+    # Only the newest run of this exact workflow, branch and commit can approve deployment.
+    matching = next((item for item in runs
+                     if item.get("path") == WORKFLOW
+                     and item.get("head_sha") == sha
+                     and item.get("head_branch") == DEPLOY_BRANCH
+                     and item.get("event") == "push"), None)
+    return bool(matching and matching.get("status") == "completed"
+                and matching.get("conclusion") == "success")
 
 
 class Deployer:
@@ -124,8 +128,8 @@ class Deployer:
             raise RuntimeError("Unexpected origin; refusing to deploy")
 
     def latest(self):
-        self.git("fetch", "--no-tags", "origin", "+refs/heads/main:refs/remotes/origin/main")
-        return self.git("rev-parse", "refs/remotes/origin/main", capture=True)
+        self.git("fetch", "--no-tags", "origin", f"+refs/heads/{DEPLOY_BRANCH}:refs/remotes/origin/{DEPLOY_BRANCH}")
+        return self.git("rev-parse", f"refs/remotes/origin/{DEPLOY_BRANCH}", capture=True)
 
     def release(self, sha):
         if not SHA.fullmatch(sha):
@@ -220,7 +224,7 @@ class Deployer:
         if target == state["current"] or (target == state["failed"] and not retry):
             return
         if not ci_passed(target):
-            LOG.info("Waiting for successful main CI: %s", target[:8])
+            LOG.info("Waiting for successful %s CI: %s", DEPLOY_BRANCH, target[:8])
             return
         self.release(target)
         if not state["current"] and self.compose(target, "ps", "-q", capture=True):
