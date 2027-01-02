@@ -330,3 +330,27 @@ def test_catalog_latest_and_immutable(client, tmp_path):
     with Session(client.app.state.test_engine) as db:
         with pytest.raises(ValueError, match="cannot change"):
             register_manifest(db, load_manifest(path))
+
+
+def test_song_filters_default_to_all_songs(client):
+    with Session(client.app.state.test_engine) as db:
+        db.add(Song(id="another-song", title="Test", composer="Test", bpm=120, duration_ms=10000))
+        db.flush()
+        db.add(Chart(id="another-piano-normal", song_id="another-song", instrument="piano",
+                     difficulty="normal", version=1, total_notes=10, file_path="scores/test.json"))
+        db.commit()
+
+    original = save(client, play(judgment="GREAT"))["record"]
+    another = save(client, play(chart_id="another-piano-normal"))["record"]
+    assert original["song_id"] == "test" and another["song_id"] == "another-song"
+    assert client.get(ME).json()["total"] == 2
+    assert client.get(ME, params={"song_id": "test"}).json()["items"] == [original]
+    assert len(client.get(ME + "/bests").json()["items"]) == 2
+    assert len(client.get(ME + "/bests", params={"song_id": "test"}).json()["items"]) == 1
+    query = {"difficulty": "normal"}
+    assert client.get(BEST, params=query).json()["best"] == another
+    assert client.get(BEST, params=query | {"song_id": "test"}).json()["best"] == original
+    assert client.get("/api/leaderboard", params=query).json()["items"][0]["score"] == 100000
+    assert client.get("/api/leaderboard", params=query | {"song_id": "test"}).json()["items"][0]["score"] == 80000
+    assert client.get(BEST, params=query | {"song_id": "unknown"}).json() == {"best": None}
+    assert client.get("/api/leaderboard", params=query | {"song_id": "unknown"}).json()["items"] == []
