@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BAR_COUNT, BEAT, LINES, chart } from "../score/canonInC";
+import { BAR_COUNT, BEAT, LINES, chart, chartOf, originalChart } from "../score/canonInC";
 import { keyNoteOf, keyOfPitch } from "../score/keys";
 import { Judge } from "./judge";
 import { RULES, gradeOf } from "./rules";
@@ -16,7 +16,18 @@ describe("캐논 악보", () => {
     expect(LINES.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i))).toEqual(
       Array.from({ length: BAR_COUNT }, (_, i) => i + 1),
     );
-    expect(chart).toHaveLength(209);
+    expect(originalChart).toHaveLength(209);
+  });
+
+  it("매우 어려움만 16분음표가 있는 원본을 치고, 나머지는 8분음표까지만 나온다", () => {
+    expect(chartOf("expert")).toBe(originalChart);
+    for (const level of ["easy", "normal", "hard"] as const) expect(chartOf(level)).toBe(chart);
+    expect(chart).toHaveLength(161);
+    expect(Math.min(...chart.map((n) => n.duration))).toBeCloseTo(BEAT / 2);
+    for (let bar = 1; bar <= BAR_COUNT; bar++) {
+      const beats = chart.filter((n) => n.measure === bar).reduce((s, n) => s + n.duration, 0) / BEAT;
+      expect(beats).toBeCloseTo(4);
+    }
   });
 
   it("높은 미와 낮은 미는 같은 D 키로 치고, 소리는 악보의 옥타브를 따른다", () => {

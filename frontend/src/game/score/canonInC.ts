@@ -1,9 +1,11 @@
+import type { Difficulty } from "../judgment/rules";
 import { keyOfPitch } from "./keys";
 import type { Note } from "./types";
 
 /**
  * 파헬벨 캐논 바이올린 선율(조표 없는 C장조). 팀에서 정한 악보를 음표 데이터로 옮긴 것이다.
  * 악보 이미지는 저장소에 넣지 않고 화면에서 이 데이터로 다시 그린다.
+ * BARS가 원본이고, 치기 어려운 13~20마디는 EASIER에 간추린 가락을 따로 둔다.
  * 한 칸이 한 마디이고, w=온음표 h=2분음표 8=8분음표 16=16분음표다.
  */
 const BARS = [
@@ -30,11 +32,22 @@ const BARS = [
   "C5h B4h", "A4h G4h", "A4h B4h", "C5w",
 ];
 
+/** 원본의 16분음표 구간을 8분음표로 간추린 마디. "매우 어려움"만 원본 그대로 친다. */
+const EASIER: Record<number, string> = {
+  13: "G5 E5 G5 E5 C5 D5 E5 F5",
+  14: "E5 D5 E5 E4 G4 F4 G4 B4",
+  15: "A4 B4 C5 G4 E4 A4 B4 G4",
+  16: "F4 G4 F4 A4 B4 C5 D5 F5",
+  17: "G5 E5 G5 E5 C5 D5 E5 F5",
+  18: "E5 D5 E5 E4 G4 F4 G4 B4",
+  19: "A4 B4 A4 G4 F4 E4 G4 B4",
+  20: "A4 B4 C5 B4 G4 A4 C5 D5",
+};
+
 const BEATS = { w: 4, h: 2, "8": 0.5, "16": 0.25 } as const;
 export type NoteValue = keyof typeof BEATS;
 export type ChartNote = Note & { value: NoteValue; beat: number };
 
-export const CHART_ID = "canon-hard-v1";
 export const BPM = 66;
 export const BEAT = 60 / BPM;
 
@@ -50,10 +63,10 @@ export const HAIRPINS: { from: number; to: number; type: "cresc" | "dim" }[] = [
   { from: 23, to: 24, type: "dim" },
 ];
 
-export const chart: ChartNote[] = (() => {
+function build(bars: string[]): ChartNote[] {
   const notes: ChartNote[] = [];
   let at = 0;
-  BARS.forEach((bar, i) => {
+  bars.forEach((bar, i) => {
     let beat = 0;
     for (const token of bar.split(" ")) {
       const [, pitch, value] = /^([A-G]\d):?(w|h|8|16)$/.exec(token)! as unknown as [string, string, NoteValue];
@@ -75,6 +88,13 @@ export const chart: ChartNote[] = (() => {
     }
   });
   return notes;
-})();
+}
+
+export const originalChart = build(BARS);
+/** 쉬움·보통·어려움이 치는 악보. 가장 짧은 음이 8분음표다. */
+export const chart = build(
+  BARS.map((bar, i) => EASIER[i + 1]?.split(" ").map((pitch) => `${pitch}:8`).join(" ") ?? bar),
+);
+export const chartOf = (level: Difficulty) => (level === "expert" ? originalChart : chart);
 
 export const CHART_LENGTH = chart.reduce((end, n) => Math.max(end, n.startTime + n.duration), 0);

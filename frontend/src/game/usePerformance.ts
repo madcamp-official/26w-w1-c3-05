@@ -6,7 +6,7 @@ import { type Difficulty, type Judgment, RULES, START_GAUGE } from "./judgment/r
 import type { Live } from "./scene/Ensemble";
 import { fingeringOf } from "./scene/rig/bowing";
 import { COUNT_IN, countIn } from "./score/backing";
-import { BAR_COUNT, BEAT, CHART_LENGTH, chart } from "./score/canonInC";
+import { BAR_COUNT, BEAT, CHART_LENGTH, chartOf } from "./score/canonInC";
 import { FREE_DURATION, keyNoteOf } from "./score/keys";
 
 export type Status = "idle" | "listening" | "playing" | "paused" | "over" | "clear";
@@ -34,6 +34,7 @@ type Options = {
 export function usePerformance({ synth, live, setGauge }: Options) {
   const [status, setStatus] = useState<Status>("idle");
   const [level, setLevel] = useState<Difficulty>("normal");
+  const chart = chartOf(level);
   const [board, setBoard] = useState<Board>(EMPTY);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [progress, setProgress] = useState(0);
@@ -109,14 +110,14 @@ export function usePerformance({ synth, live, setGauge }: Options) {
     setFailed(false);
     change("playing");
     synth.accompany(countIn, COUNT_IN * BEAT + 0.15, from).catch(unplayable);
-  }, [synth, level, endless, fromBar, from, reset, change, unplayable]);
+  }, [synth, chart, level, endless, fromBar, from, reset, change, unplayable]);
 
   const listen = useCallback(() => {
     reset();
     setFailed(false);
     change("listening");
     synth.start(chart, CHART_LENGTH, () => change("idle"), from).catch(unplayable);
-  }, [synth, from, reset, change, unplayable]);
+  }, [synth, chart, from, reset, change, unplayable]);
 
   const pause = useCallback(() => {
     if (state.current !== "playing") return;
@@ -197,7 +198,7 @@ export function usePerformance({ synth, live, setGauge }: Options) {
       report(hit.judgment);
       if (judge.current!.over) over();
     },
-    [synth, live, report, over],
+    [synth, chart, live, report, over],
   );
 
   /** 악보에서 음표를 칠할 색 */
@@ -206,7 +207,7 @@ export function usePerformance({ synth, live, setGauge }: Options) {
     const result = judge.current?.results[noteId - first.current];
     if (!result) return null;
     return result === "WRONG" || result === "MISS" ? "fail" : "hit";
-  }, [from]);
+  }, [chart, from]);
 
-  return { status, failed, level, setLevel, fromBar, setFromBar, barCount: BAR_COUNT, from, endless, setEndless, board, countdown, progress, start, listen, stop, pause, resume, press, markOf };
+  return { status, failed, chart, level, setLevel, fromBar, setFromBar, barCount: BAR_COUNT, from, endless, setEndless, board, countdown, progress, start, listen, stop, pause, resume, press, markOf };
 }
