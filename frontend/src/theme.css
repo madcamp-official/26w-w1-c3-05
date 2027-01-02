@@ -1,0 +1,19 @@
+/* 공연 프로그램북: 남색 표지, 금박, 새하얀 속지 */
+@import "@fontsource/gowun-batang/400.css";
+@import "@fontsource/gowun-batang/700.css";
+@import "@fontsource/cormorant-garamond/500-italic.css";
+@import "@fontsource/cormorant-garamond/700.css";
+@import "@fontsource/cormorant-garamond/700-italic.css";
+
+:root {
+  --display: "Cormorant Garamond", "Gowun Batang", Georgia, serif;
+  --text: "Gowun Batang", "Apple SD Gothic Neo", "Malgun Gothic", serif;
+  --navy: #131c3f;
+  --ink: #141a33;
+  --paper: #fdfcf9;
+  --gold: #c9a24e;
+  --gold-ink: #96700f;
+  --cream: #f1e2b8;
+  --wine: #8c1c30;
+  --foil: linear-gradient(160deg, #fbeab0, #b98a2e 60%, #f0d384);
+}

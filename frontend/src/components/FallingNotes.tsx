@@ -5,8 +5,8 @@ import { APPROACH, laneRect, noteY } from "../game/score/lanes";
 import type { Mark } from "./ScoreSheet";
 
 const HEAD = 24;
-const FOOT = 40;
-const HANDS = { left: "#e3b258", right: "#7cc4d6" };
+export const FOOT = 40;
+const HANDS = { left: "#d9b25a", right: "#f1ead8" };
 const handOf = (index: number) => (index < 4 ? HANDS.left : HANDS.right);
 
 type Props = {
@@ -48,17 +48,17 @@ export function FallingNotes({ time, markOf, preview, pressed }: Props) {
       KEY_NOTES.forEach((k, i) => {
         const lane = laneRect(k.key, width);
         const on = pressed === k.key;
-        ctx.fillStyle = on ? "rgb(255 236 190 / 0.22)" : "rgb(255 255 255 / 0.05)";
+        ctx.fillStyle = on ? "rgb(245 220 147 / 0.24)" : "rgb(255 255 255 / 0.05)";
         ctx.fillRect(lane.x + 1, 0, lane.width - 2, line);
-        ctx.fillStyle = on ? handOf(i) : "rgb(255 255 255 / 0.1)";
+        ctx.fillStyle = on ? handOf(i) : "rgb(201 162 78 / 0.18)";
         ctx.fillRect(lane.x + 2, line + 4, lane.width - 4, FOOT - 6);
-        ctx.fillStyle = on ? "#24100c" : "#f6e9d2";
-        ctx.font = "bold 15px system-ui, sans-serif";
+        ctx.fillStyle = on ? "#131c3f" : "#f1e2b8";
+        ctx.font = "700 19px 'Cormorant Garamond', serif";
         ctx.fillText(k.key, lane.x + lane.width / 2, line + 16);
-        ctx.font = "12px system-ui, sans-serif";
+        ctx.font = "12px 'Gowun Batang', serif";
         ctx.fillText(k.name, lane.x + lane.width / 2, line + 30);
       });
-      ctx.fillStyle = "#f6e9d2";
+      ctx.fillStyle = "#c9a24e";
       ctx.fillRect(0, line - 1, width, 2);
 
       const now = time();
@@ -74,12 +74,12 @@ export function FallingNotes({ time, markOf, preview, pressed }: Props) {
         if (y > line + HEAD) continue;
         const index = KEY_NOTES.findIndex((k) => k.key === note.key);
         const lane = laneRect(note.key, width);
-        ctx.fillStyle = mark === "fail" ? "#d9483b" : handOf(index);
+        ctx.fillStyle = mark === "fail" ? "#a3213a" : handOf(index);
         ctx.beginPath();
         ctx.roundRect(lane.x + 3, y - HEAD / 2, lane.width - 6, HEAD / 2 + 4, 4);
         ctx.fill();
-        ctx.fillStyle = "#24100c";
-        ctx.font = "bold 12px system-ui, sans-serif";
+        ctx.fillStyle = mark === "fail" ? "#fdfcf9" : "#131c3f";
+        ctx.font = "700 12px 'Gowun Batang', serif";
         ctx.fillText(KEY_NOTES[index].name, lane.x + lane.width / 2, y - 3);
       }
     };
