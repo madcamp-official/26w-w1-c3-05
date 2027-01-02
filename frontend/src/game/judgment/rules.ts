@@ -1,5 +1,7 @@
 /** 판정 범위, 인내심 증감, 점수와 등급. 수치는 docs/planning/기능명세서.md의 세부 정책 2·3번을 따른다. */
 export type Judgment = "PERFECT" | "GREAT" | "GOOD" | "WRONG" | "MISS";
+/** 서버 기록에 보내는 발생 순서의 이벤트. EXTRA는 실제 음표 판정이 아니다. */
+export type JudgmentEvent = Judgment | "EXTRA";
 export type Difficulty = "easy" | "normal" | "hard";
 export type Grade = "S" | "A" | "B" | "C" | "D" | "F";
 

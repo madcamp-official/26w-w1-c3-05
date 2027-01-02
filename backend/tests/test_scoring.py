@@ -153,3 +153,22 @@ def test_gauge_is_same_for_all_difficulties(chart, difficulty):
     assert result.final_gauge == 53
     assert result.extra_hits == 1
     assert result.judged_count == 10
+
+
+def test_ordered_extra_events_match_frontend_record(chart):
+    chart.total_notes = 3
+    events = [Judgment.PERFECT, "EXTRA", Judgment.MISS, "EXTRA", Judgment.PERFECT]
+    result = calculate_score(request_for(chart, events))
+    assert (result.result, result.score, result.final_gauge, result.max_combo, result.extra_hits) == (
+        "CLEAR", 66_667, 60, 1, 2,
+    )
+    with pytest.raises(ScoringValidationError, match="last note"):
+        calculate_score(request_for(chart, events + ["EXTRA"]))
+
+
+def test_extra_events_stop_at_game_over(chart):
+    events = [Judgment.PERFECT] + ["EXTRA"] * 36
+    result = calculate_score(request_for(chart, events))
+    assert result.result == "GAME_OVER" and result.extra_hits == 36
+    with pytest.raises(ScoringValidationError, match="GAME_OVER"):
+        calculate_score(request_for(chart, events + ["EXTRA"]))

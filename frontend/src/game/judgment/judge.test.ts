@@ -100,7 +100,9 @@ describe("판정", () => {
     const j = judge();
     j.press(chart[0].key!, 0);
     expect(j.press(chart[0].key!, 0.05)?.judgment).toBe("EXTRA");
-    expect(j.judgments).toHaveLength(1);
+    expect(j.judgments).toEqual(["PERFECT", "EXTRA"]);
+    expect(j.extraHits).toBe(1);
+    expect(j.done).toBe(false);
     expect(j.combo).toBe(1);
     expect(j.gauge).toBe(72 - 2);
   });
@@ -119,6 +121,39 @@ describe("판정", () => {
     const j = judge();
     expect(j.press("A", -1)).toBeNull();
     expect(j.gauge).toBe(70);
+  });
+
+  it("EXTRA는 발생 순서대로 저장하되 음표 수와 콤보에 포함하지 않는다", () => {
+    const notes = chart.slice(0, 3).map((n, i) => ({ ...n, startTime: i }));
+    const j = new Judge(notes, RULES.normal);
+    j.press(notes[0].key!, 0);
+    expect(j.press(notes[0].key!, 0.3)?.judgment).toBe("EXTRA");
+    // press가 먼저 지난 음표를 MISS로 판정하고 EXTRA를 기록한다.
+    expect(j.press(notes[0].key!, 1.3)?.judgment).toBe("EXTRA");
+    j.press(notes[2].key!, 2);
+    expect(j.judgments).toEqual(["PERFECT", "EXTRA", "MISS", "EXTRA", "PERFECT"]);
+    expect(j.extraHits).toBe(2);
+    expect(j.counts).toEqual({ PERFECT: 2, GREAT: 0, GOOD: 0, WRONG: 0, MISS: 1 });
+    expect(j.score).toBe(66667);
+    expect(j.gauge).toBe(60);
+    expect(j.maxCombo).toBe(1);
+    expect(j.done).toBe(true);
+    expect(j.press(notes[2].key!, 2.3)).toBeNull();
+    expect(j.judgments).toHaveLength(5);
+  });
+
+  it("EXTRA로 게임 오버한 뒤에는 입력을 더 기록하지 않는다", () => {
+    const notes = chart.slice(0, 2).map((n, i) => ({ ...n, startTime: i * 5 }));
+    const j = new Judge(notes, RULES.normal);
+    j.press(notes[0].key!, 0);
+    for (let i = 0; i < 36; i++) j.press(notes[0].key!, 0.3);
+    expect(j.over).toBe(true);
+    expect(j.judgments).toEqual(["PERFECT", ...Array(36).fill("EXTRA")]);
+    expect(j.score).toBe(50000);
+    expect(j.combo).toBe(1);
+    expect(j.done).toBe(false);
+    expect(j.press(notes[1].key!, 5)).toBeNull();
+    expect(j.judgments).toHaveLength(37);
   });
 
   it("구간이 겹치면 가장 가까운 음표를 고른다", () => {
