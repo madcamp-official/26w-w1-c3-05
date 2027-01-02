@@ -78,7 +78,9 @@ export class Judge {
     for (let i = this.first; i < this.notes.length; i++) {
       const diff = time - this.notes[i].startTime;
       if (diff < -window.GOOD) break;
-      if (this.results[i] === null && Math.abs(diff) <= window.GOOD && Math.abs(diff) < Math.abs(offset)) {
+      // 두 키를 함께 치는 자리(같은 시각)에서는 누른 키의 음표를 먼저 고른다
+      const closer = Math.abs(diff) < Math.abs(offset) || (diff === offset && this.notes[i].key === key && this.notes[index].key !== key);
+      if (this.results[i] === null && Math.abs(diff) <= window.GOOD && closer) {
         index = i;
         offset = diff;
       }

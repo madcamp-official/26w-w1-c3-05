@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { COUNT_IN } from "../game/score/backing";
 import type { KeyNote } from "../game/score/keys";
-import { laneRect } from "../game/score/lanes";
+import { BAND_LINE, laneRect } from "../game/score/lanes";
 import type { Board } from "../game/usePerformance";
 import { FOOT } from "./FallingNotes";
 import "./Judgment.css";
@@ -14,6 +14,12 @@ type Spot = { x: number; y: number };
 function spotOf(panel: Element, { note, pressed }: NonNullable<Board["last"]>, keys: KeyNote[]): Spot | null {
   const origin = panel.getBoundingClientRect();
   const lanes = panel.querySelector<HTMLCanvasElement>("canvas.falling");
+  const band = panel.querySelector("canvas.band-notes");
+  if (band) {
+    if (!pressed) return null;
+    const box = band.getBoundingClientRect();
+    return { x: box.left - origin.left + BAND_LINE, y: box.top - origin.top + box.height / 2 };
+  }
   if (lanes) {
     // 놓친 음표처럼 누른 키가 없으면 번지지 않는다
     if (!pressed) return null;
@@ -30,6 +36,13 @@ function spotOf(panel: Element, { note, pressed }: NonNullable<Board["last"]>, k
 
 /** 떨어지는 노트 화면에서 판정 글자를 적는 자리: 레인 한가운데. 악보 화면이면 null */
 function laneCenter(panel: Element): Spot | null {
+  // 가로 레인은 음표를 가리지 않게 판정선 위, 띠 바깥에 적는다
+  const band = panel.querySelector("canvas.band-notes");
+  if (band) {
+    const box = band.getBoundingClientRect();
+    const at = panel.getBoundingClientRect();
+    return { x: box.left - at.left + BAND_LINE, y: box.top - at.top - 44 };
+  }
   const lanes = panel.querySelector("canvas.falling");
   if (!lanes) return null;
   const origin = panel.getBoundingClientRect();

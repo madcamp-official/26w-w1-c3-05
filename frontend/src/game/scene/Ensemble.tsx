@@ -118,6 +118,25 @@ export function MyFlute({ live, firstPerson }: { live: RefObject<Live>; firstPer
   );
 }
 
+/**
+ * 큰북과 심벌을 치는 나. 1인칭 모델은 아직 없어서 다른 시점에서만 임시 연주자를 세워 둔다.
+ * 1인칭 모델은 여기에 붙이고, 친 것은 live.hits[0](큰북, F)과 live.hits[1](심벌, J)로 읽는다.
+ */
+export function MyPercussion({ live, firstPerson }: { live: RefObject<Live>; firstPerson: boolean }) {
+  const { scene } = useGLTF(MODEL[MY_LOOK.body]);
+  const player = useMemo(() => new StandInPlayer(scene, "timpani", 0.5, MY_LOOK), [scene]);
+  const watcher = useMemo(() => new Vector3(...MY_EYE), []);
+  useFrame((_, delta) => {
+    const s = live.current;
+    player.update({ ...s, songTime: s.curtain ? null : s.songTime, dt: Math.min(delta, 0.05), bpm: BPM, watcher });
+  });
+  return (
+    <group position={[MY_BODY[0], 0, MY_BODY[2]]} visible={!firstPerson}>
+      <primitive object={player.object} />
+    </group>
+  );
+}
+
 /** 팀파니를 치는 내 팔과 북 네 개 */
 export function MyTimpani({ live, firstPerson }: { live: RefObject<Live>; firstPerson: boolean }) {
   const { scene } = useGLTF(MODEL[MY_LOOK.body]);

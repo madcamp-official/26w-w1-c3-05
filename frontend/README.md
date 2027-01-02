@@ -1,6 +1,6 @@
 # MADchestra 프론트엔드
 
-React + Vite + TypeScript + React Three Fiber. 지금은 3D 공연장에서 바이올린, 플루트, 팀파니로 캐논 전곡을 연주하고 판정까지 받는 프로토타입이다.
+React + Vite + TypeScript + React Three Fiber. 지금은 3D 공연장에서 바이올린, 플루트, 팀파니, 큰북·심벌즈로 캐논 전곡을 연주하고 판정까지 받는 프로토타입이다.
 
 ## 실행
 
@@ -18,7 +18,7 @@ npm run build
 
 - Space로 시작한다. 악보 맨 앞의 쉬는 마디를 판정선이 지나가는 동안 4 3 2 1을 세고 첫 음이 나온다. ESC는 일시정지다.
 - A S D F J K L이 도~시다. 옥타브는 따지지 않는다. 같은 D 키를 쳐도 악보에 높은 미가 있으면 높은 미가 난다.
-- 악기는 시작하기 전에 고른다(`?play=flute`, `?play=timpani`로 바로 열 수도 있다). 플루트는 S D F J K L이 솔 라 시 도 레 미이고, 바이올린 선율은 전부 자동으로 연주되며 합주에서는 플루트를 뺀다. 1인칭 플루트 모습은 아직 없다. 팀파니는 D F J K가 솔 라 도 파 북이고, 바이올린 선율은 전부 자동으로 연주된다. 롤은 한 번 누르면 음 길이만큼 굴린다. 왼쪽 두 북은 왼손, 오른쪽 두 북은 오른손으로 치는 모습이 1인칭으로 보인다.
+- 악기는 시작하기 전에 고른다(`?play=flute`, `?play=timpani`, `?play=percussion`으로 바로 열 수도 있다). 플루트는 S D F J K L이 솔 라 시 도 레 미이고, 바이올린 선율은 전부 자동으로 연주되며 합주에서는 플루트를 뺀다. 1인칭 플루트 모습은 아직 없다. 팀파니는 D F J K가 솔 라 도 파 북이고, 바이올린 선율은 전부 자동으로 연주된다. 롤은 한 번 누르면 음 길이만큼 굴린다. 왼쪽 두 북은 왼손, 오른쪽 두 북은 오른손으로 치는 모습이 1인칭으로 보인다. 큰북·심벌즈는 F(쿵)와 J(챙) 두 키이고, 음표가 화면 가운데의 가로 레인을 따라 오른쪽에서 온다. 두 개가 겹친 음표는 함께 친다. 1인칭 큰북과 심벌 모습은 아직 없다.
 - 음을 놓치면 짧은 삑 소리가 나고, 다른 키를 치면 그 음이 어긋난 삑사리로 난다.
 - 누른 순간만 판정하고, 음 길이는 악보를 따른다. 곡 밖에서 치면 가운데 옥타브가 난다.
 - 쉬움은 첫째·셋째 박을 8분음표 둘, 둘째·넷째 박을 4분음표 하나로 친다. 보통은 8분음표 자리를 모두 친다. 치지 않는 음은 조금 작은 소리로 자동 연주된다. 어려움은 원본 악보를 모두 친다.
@@ -33,6 +33,7 @@ npm run build
 | `src/game/scene/rig/MusicianRig.ts` | 모든 단원이 함께 쓰는 뼈대. 앉기, 서기, 팔 IK, 손가락 |
 | `src/game/scene/rig/appearance.ts` | 머리 모양, 수염, 안경, 나비넥타이, 얼굴형, 키 |
 | `src/game/score/canonInC.ts` | 캐논 33마디의 음표 데이터와 빠르기(♩=66), 줄 나눔 |
+| `src/game/score/canonPercussion.ts` | 큰북·심벌즈의 난이도별 악보. 원곡에 타악기가 없어 새로 썼다. 가로 레인은 `components/BandNotes.tsx` |
 | `src/game/score/canonTimpani.ts` | 팀파니의 네 키와 난이도별 악보. 캐논의 저음 진행으로 새로 썼다 |
 | `src/game/score/canonFlute.ts` | 플루트의 여섯 키와 난이도별 악보. "미 레 도 시 라 솔 라 시" 주제와 그 변주 |
 | `src/game/instruments.ts` | 연주할 수 있는 악기마다의 키, 악보, 대신 연주해 주는 음 |
@@ -62,6 +63,7 @@ npm run build
 | 파일 | 원본 | 라이선스 | 변경 |
 |---|---|---|---|
 | `public/audio/flute/cc0.mp3` | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE) Flute, Versilian Studios | CC0 | 솔~미 6음으로 옮기고 크기를 고르게 함 |
+| `public/audio/percussion/cc0.mp3` | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE) 큰북·서스펜디드 심벌, Versilian Studios | CC0 | 크기를 맞춰 한 파일로 이음 |
 | `public/audio/timpani/cc0.mp3` | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE) Timpani, Versilian Studios | CC0 | 솔·라·도·파로 옮기고 한 파일로 이음 |
 | `public/audio/violin/soft.mp3` | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE) Solo Violin, Versilian Studios | CC0 | 13음으로 옮기고 음정과 크기를 고르게 함 |
 | `public/audio/violin/cc0.mp3` | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE) Solo Violin, Versilian Studios | CC0 | 13음으로 옮기고 한 파일로 이음 |
