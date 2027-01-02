@@ -1,24 +1,42 @@
 # MADchestra ERD
 
-사용자 한 명은 실전 공연 기록을 0개 이상 가질 수 있다. 각 공연 기록은 한 사용자에게만 속한다.
+**v2.0** · 2027/01/02 · 회원가입과 곡·악기·난이도별 최고 기록 반영
+
+사용자는 게스트 또는 회원이다. 한 사용자는 로그인 세션, 실전 공연 기록, 최고 기록을 각각 0개 이상 가진다.
+
+![ERD](ERD.png)
 
 ## 1. 테이블 관계
 
 ```mermaid
 erDiagram
+    Users ||--o{ Sessions : "로그인 유지"
     Users ||--o{ PlayRecords : "공연 기록 보유"
+    Users ||--o{ BestRecords : "최고 기록 보유"
+    PlayRecords ||--o| BestRecords : "최고 점수를 낸 판"
     Users {
         UUID id PK
+        VARCHAR account_type
         VARCHAR nickname
+        VARCHAR login_id UK
+        VARCHAR password_hash
+        DATETIME created_at
+    }
+    Sessions {
+        UUID id PK
+        UUID user_id FK
         VARCHAR token_hash UK
         DATETIME created_at
+        DATETIME expires_at
     }
     PlayRecords {
         UUID id PK
         UUID user_id FK
         UUID play_id
+        VARCHAR song_id
         VARCHAR chart_id
         VARCHAR instrument
+        VARCHAR difficulty
         INT score
         DECIMAL accuracy
         INT max_combo
@@ -35,40 +53,73 @@ erDiagram
         JSON judgments
         JSON best_snapshot
     }
+    BestRecords {
+        UUID id PK
+        UUID user_id FK
+        VARCHAR song_id
+        VARCHAR instrument
+        VARCHAR difficulty
+        UUID best_record_id FK
+        INT best_score
+        INT best_combo
+        BOOLEAN is_max_combo
+        BOOLEAN is_perfect_play
+        DATETIME updated_at
+    }
 ```
 
-**PK**는 기본 키, **FK**는 외래 키, **UQ**는 고유 키다. Mermaid 도식에서는 고유 키를 **UK**로 표시한다. 자료형의 길이와 정밀도는 아래 표에 명시한다.
+**PK**는 기본 키, **FK**는 외래 키, **UQ**는 고유 키다. Mermaid 도식에서는 고유 키를 **UK**로 표시한다.
 
-- `PlayRecords.user_id`는 `Users.id`를 참조한다.
-- `UNIQUE (user_id, play_id)`로 한 사용자의 동일 공연이 두 번 저장되지 않도록 한다.
+- `UNIQUE (user_id, play_id)`: 같은 공연이 두 번 저장되지 않는다.
+- `UNIQUE (user_id, song_id, instrument, difficulty)`: 조합마다 최고 기록은 한 줄이다.
 
 ## 2. Users · 사용자
 
 | 키 | 필드 | 자료형 | 설명 |
 |---|---|---|---|
 | PK | `id` | `UUID` | 사용자 식별자 |
+| – | `account_type` | `VARCHAR` | `GUEST` 또는 `MEMBER` |
 | – | `nickname` | `VARCHAR(12)` | 닉네임 · 중복 허용 |
-| UQ | `token_hash` | `VARCHAR` | 게스트 토큰 해시 |
+| UQ | `login_id` | `VARCHAR(20)` | 로그인 ID · 게스트는 NULL |
+| – | `password_hash` | `VARCHAR` | 비밀번호 해시 · 게스트는 NULL |
 | – | `created_at` | `DATETIME` | 최초 등록 시각 |
 
-## 3. PlayRecords · 실전 공연 기록
+`GUEST`는 `login_id`와 `password_hash`가 모두 NULL이고, `MEMBER`는 둘 다 값이 있어야 한다. 비밀번호는 원문을 저장하지 않고 argon2 또는 bcrypt 해시만 저장한다.
+
+## 3. Sessions · 로그인 세션
+
+| 키 | 필드 | 자료형 | 설명 |
+|---|---|---|---|
+| PK | `id` | `UUID` | 세션 식별자 |
+| FK | `user_id` | `UUID` | 사용자 ID |
+| UQ | `token_hash` | `VARCHAR` | 토큰 해시 |
+| – | `created_at` | `DATETIME` | 발급 시각 |
+| – | `expires_at` | `DATETIME` | 만료 시각 · 게스트는 NULL |
+
+회원은 여러 기기에서 로그인할 수 있으므로 `Users.token_hash`를 이 테이블로 옮긴다.
+
+## 4. PlayRecords · 실전 공연 기록
+
+한 판마다 한 줄씩 쌓는다.
 
 | 키 | 필드 | 자료형 | 설명 |
 |---|---|---|---|
 | PK | `id` | `UUID` | 기록 ID · record_id |
 | FK | `user_id` | `UUID` | 사용자 ID |
 | – | `play_id` | `UUID` | 공연별 요청 ID |
+| – | `song_id` | `VARCHAR` | 곡 ID (예: `canon`) |
 | – | `chart_id` | `VARCHAR` | 악보 버전 |
 | – | `instrument` | `VARCHAR` | 선택한 악기 |
-| – | `score` | `INT` | 최종 점수 |
-| – | `accuracy` | `DECIMAL(6,3)` | 정확도 (%) |
-| – | `max_combo` | `INT` | 최대 콤보 |
+| – | `difficulty` | `VARCHAR` | `easy`, `normal`, `hard` |
+| – | `score` | `INT` | 0~100,000 |
+| – | `accuracy` | `DECIMAL(6,3)` | 점수 ÷ 1,000 |
+| – | `max_combo` | `INT` | 이번 판의 최대 콤보 |
 | – | `perfect_count` | `INT` | PERFECT 횟수 |
 | – | `great_count` | `INT` | GREAT 횟수 |
 | – | `good_count` | `INT` | GOOD 횟수 |
 | – | `wrong_count` | `INT` | WRONG 횟수 |
 | – | `miss_count` | `INT` | MISS 횟수 |
-| – | `extra_hits` | `INT` | 판정 구간 밖 입력 수 |
+| – | `extra_hits` | `INT` | 칠 음표가 없을 때 누른 횟수 |
 | – | `remaining_gauge` | `INT` | 최종 인내심 |
 | – | `is_cleared` | `BOOLEAN` | 클리어 여부 |
 | – | `progress` | `FLOAT` | 곡 진행률 (%) |
@@ -76,14 +127,51 @@ erDiagram
 | – | `judgments` | `JSON` | 순서대로 기록한 판정 |
 | – | `best_snapshot` | `JSON` | 저장 당시 최고 기록 비교 |
 
-## 4. 저장 및 조회 규칙
+## 5. BestRecords · 곡·악기·난이도별 최고 기록
+
+| 키 | 필드 | 자료형 | 설명 |
+|---|---|---|---|
+| PK | `id` | `UUID` | 식별자 |
+| FK | `user_id` | `UUID` | 사용자 ID |
+| – | `song_id` | `VARCHAR` | 곡 ID |
+| – | `instrument` | `VARCHAR` | 악기 |
+| – | `difficulty` | `VARCHAR` | 난이도 |
+| FK | `best_record_id` | `UUID` | 최고 점수를 낸 `PlayRecords.id` |
+| – | `best_score` | `INT` | 최고 점수 |
+| – | `best_combo` | `INT` | 역대 최대 콤보 |
+| – | `is_max_combo` | `BOOLEAN` | MAX COMBO 달성 여부 |
+| – | `is_perfect_play` | `BOOLEAN` | PERFECT PLAY 달성 여부 |
+| – | `updated_at` | `DATETIME` | 마지막 갱신 시각 |
+
+곡은 하나로 두고 악기로 나눈다. 캐논을 바이올린과 팀파니로 연주하면 `song_id`는 같고 `instrument`가 다른 두 줄이 생긴다.
+
+### 갱신 규칙
+
+- 클리어한 판만 반영한다. 기록 저장과 같은 트랜잭션에서 처리한다.
+- `best_score`, `best_record_id`: 점수가 더 높거나, 점수가 같고 그 판의 최대 콤보가 더 높으면 바꾼다.
+- `best_combo`: 더 큰 값으로 바꾼다. 최고 점수를 낸 판과 다른 판일 수 있다.
+- `is_max_combo`: WRONG, MISS, `extra_hits`가 모두 0인 클리어를 한 번이라도 하면 true다.
+- `is_perfect_play`: 위 조건에 더해 GREAT, GOOD도 0인 클리어를 한 번이라도 하면 true다.
+- 한 번 true가 된 값은 false로 돌아가지 않는다.
+
+## 6. 저장 및 조회 규칙
 
 | 항목 | 적용 기준 |
 |---|---|
-| 중복 저장 | 같은 사용자가 동일한 공연 ID와 내용으로 다시 요청하면 최초 결과와 당시 최고 기록 비교값을 반환한다. 내용이 다르면 409 오류를 반환한다. |
-| 점수 | 100,000점 만점이며 정확도(%)는 최종 점수를 1,000으로 나눈 값이다. 예를 들어 97,400점은 97.4%다. |
-| 클리어 | 마지막 음표까지 연주한 뒤 인내심이 1 이상이면 클리어한다. 인내심이 0이 되면 즉시 게임 오버다. |
+| 중복 저장 | 같은 사용자가 동일한 공연 ID와 내용으로 다시 요청하면 최초 결과를 반환한다. 내용이 다르면 409 오류를 반환한다. |
+| 점수 | 기능명세서 기준 100,000점 만점이다. 정확도(%)는 점수를 1,000으로 나눈 값이다. |
 | 개인 기록 | 실전 클리어와 게임 오버를 모두 저장한다. |
-| 공개 랭킹 | 클리어 기록에서 사용자별 최고 기록 한 건을 조회한다. 악기별 랭킹은 악기 필터를 먼저 적용한다. |
+| 공개 랭킹 | `BestRecords`에서 조회한다. 게스트와 회원을 함께 표시한다. |
+| 게스트 → 회원 | 게스트가 가입하면 같은 `Users` 행을 `MEMBER`로 바꾼다. 기록은 그대로 남는다. |
 
-악보 데이터는 서버 파일로 관리하고 `chart_id`로 버전을 식별한다. 랭킹은 별도 테이블 없이 `PlayRecords`에서 집계한다.
+악보 데이터는 서버 파일로 관리한다. 악보 메타데이터가 `chart_id`마다 `song_id`, 악기, 난이도, 전체 음표 수를 가진다. 곡 테이블은 두지 않는다.
+
+## 7. 기존 DB에서 옮기기
+
+1. `Users`에 `account_type`(기존 행은 `GUEST`), `login_id`, `password_hash`를 추가한다.
+2. `Sessions`를 만들고 `Users.token_hash`를 옮긴 뒤 열을 지운다. 기존 게스트 토큰은 계속 쓸 수 있다.
+3. `PlayRecords`에 `song_id`(기존 행은 `canon`)와 `extra_hits`(기존 행은 0)를 추가한다.
+4. 기존 점수(판정 점수 합계)를 100,000점 만점으로 다시 계산한다. `score = 100,000 × 기존 score ÷ (전체 음표 수 × 100)`이며 전체 음표 수는 `chart_id`의 메타데이터에서 읽는다. `accuracy`와 점수 제약(`ck_score`)도 바꾼다.
+5. `BestRecords`를 만들고 기존 클리어 기록으로 채운다.
+
+기존 행의 `extra_hits`는 알 수 없으므로 0으로 둔다. 개발 중인 테스트 데이터라면 옮기지 않고 비워도 된다.
