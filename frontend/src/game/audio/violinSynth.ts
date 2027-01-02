@@ -4,6 +4,7 @@ import type { Feat } from "../judgment/rules";
 import type { ChartNote } from "../score/canonInC";
 import type { Note } from "../score/types";
 import { pitchToHz } from "./pitch";
+import { FLUTE_GAIN, FLUTE_URL, fluteOffset } from "./fluteSamples";
 import { TIMPANI_URL, timpaniOffset } from "./timpaniSamples";
 import { SOUNDS, type Sound, sampleOf } from "./violinSamples";
 
@@ -11,12 +12,15 @@ export type Backing = { pitch: string; time: number; duration: number; gain: num
 
 /** 다른 악기들의 합주. 악보 0초에서 시작하고, 만드는 법은 scripts/make_backing.py */
 const BACKING_URL = "/audio/canon/backing.mp3";
+/** 내가 플루트를 불 때의 합주. 합주의 플루트를 뺐다 */
+const BACKING_NO_FLUTE_URL = "/audio/canon/backing-noflute.mp3";
 /**
  * 내 악기에 따른 나머지 소리의 크기. 확인용 패널의 100%.
  * backing은 합주, auto는 대신 연주해 주는 바이올린이다. 내가 치는 악기가 늘 가장 앞에 들려야 한다.
  */
 const MIX: Record<Instrument, { auto: number; backing: number }> = {
   violin: { auto: 0.7, backing: 0.53 },
+  flute: { auto: 0.38, backing: 0.42 },
   timpani: { auto: 0.38, backing: 0.42 },
 };
 /**
@@ -78,10 +82,10 @@ const ROLL_SWELL = { cresc: [0.35, 1.3], dim: [0.9, 0.15] } as const;
 /** 음 하나를 치는 방법. level과 roll은 팀파니, hold는 바이올린에서 쓴다 */
 export type Touch = Pick<ChartNote, "level" | "roll"> & { hold?: number };
 
-type Tracks = { backing: AudioBuffer; timpani: AudioBuffer } & Record<Sound, AudioBuffer>;
+type Tracks = { backing: AudioBuffer; backingNoFlute: AudioBuffer; flute: AudioBuffer; timpani: AudioBuffer } & Record<Sound, AudioBuffer>;
 
 /**
- * 합주 녹음을 재생하고, 바이올린과 팀파니는 녹음에서 뽑은 음을 하나씩 낸다.
+ * 합주 녹음을 재생하고, 바이올린과 플루트, 팀파니는 녹음에서 뽑은 음을 하나씩 낸다.
  * 시간 기준은 AudioContext.currentTime 하나만 쓴다.
  */
 export class ViolinSynth {
@@ -157,14 +161,14 @@ export class ViolinSynth {
   }
 
   private async decode(): Promise<Tracks> {
-    const [backing, timpani, soft, cc0, team] = await Promise.all(
-      [BACKING_URL, TIMPANI_URL, SOUNDS.soft.url, SOUNDS.cc0.url, SOUNDS.team.url].map(async (url) => {
+    const [backing, backingNoFlute, flute, timpani, soft, cc0, team] = await Promise.all(
+      [BACKING_URL, BACKING_NO_FLUTE_URL, FLUTE_URL, TIMPANI_URL, SOUNDS.soft.url, SOUNDS.cc0.url, SOUNDS.team.url].map(async (url) => {
         const response = await fetch(url);
         if (!response.ok) throw new Error(`음원을 받지 못했어요: ${url} (${response.status})`);
         return this.ensure().ctx.decodeAudioData(await response.arrayBuffer());
       }),
     );
-    return { backing, timpani, soft, cc0, team };
+    return { backing, backingNoFlute, flute, timpani, soft, cc0, team };
   }
 
   get now() {
@@ -191,7 +195,7 @@ export class ViolinSynth {
     for (const e of events) this.pluck(e, this.origin + from + e.time);
     this.autos = this.schedule(tracks, auto, from, this.autoBus!, this.instrument === "violin" ? AUTO_HOLD : 0);
     const source = ctx.createBufferSource();
-    source.buffer = tracks.backing;
+    source.buffer = this.instrument === "flute" ? tracks.backingNoFlute : tracks.backing;
     source.connect(this.backingBus!);
     source.start(this.origin + from, from);
     this.playing.add(source);
@@ -214,18 +218,18 @@ export class ViolinSynth {
     const tracks = await this.load();
     if (this.instrument === "timpani") {
       for (const n of score) if (n.startTime >= from) this.strike(tracks, n.pitch, this.origin! + n.startTime, n.duration, n);
-    } else this.schedule(tracks, score, from);
+    } else this.schedule(tracks, score, from, undefined, 0, this.instrument);
     this.schedule(tracks, auto, from, this.autoBus!); // 듣기에서는 끊을 입력이 없으니 악보 길이대로 낸다
     this.timers.push(window.setTimeout(onEnd, (length - from + 2) * 1000));
   }
 
-  private schedule(tracks: Tracks, notes: Note[], from: number, out?: AudioNode, hold = 0) {
+  private schedule(tracks: Tracks, notes: Note[], from: number, out?: AudioNode, hold = 0, as: Instrument = "violin") {
     return notes
       .filter((note) => note.startTime >= from)
       .flatMap((note) =>
         note.sounds.map((s) => {
           const at = this.origin! + note.startTime + s.offset;
-          return { at, gain: this.note(tracks, s.pitch, at, s.duration + hold, { out }) };
+          return { at, gain: this.note(tracks, s.pitch, at, s.duration + hold, { out, as }) };
         }),
       );
   }
@@ -271,7 +275,7 @@ export class ViolinSynth {
     this.tapped?.gain.cancelScheduledValues(t);
     this.tapped?.gain.setTargetAtTime(0, t, legato ? LEGATO_RELEASE : 0.012);
     this.cutAutos(t);
-    this.tapped = this.note(tracks, pitch, t, duration + hold, { attack: legato ? LEGATO_ATTACK : ATTACK });
+    this.tapped = this.note(tracks, pitch, t, duration + hold, { attack: legato ? LEGATO_ATTACK : ATTACK, as: this.instrument });
     this.tappedUntil = t + duration + hold;
   }
 
@@ -286,7 +290,7 @@ export class ViolinSynth {
     this.tapped?.gain.cancelScheduledValues(t);
     this.tapped?.gain.setTargetAtTime(0, t, 0.012);
     this.cutAutos(t);
-    const voices = SOUR.map((v) => this.note(tracks, pitch, t, SOUR_LENGTH, v));
+    const voices = SOUR.map((v) => this.note(tracks, pitch, t, SOUR_LENGTH, { ...v, as: this.instrument }));
     this.tapped = voices[0];
     this.tappedUntil = t + SOUR_LENGTH;
     // 다음 음을 치면 어긋난 쪽도 끊겨야 해서 스스로 짧게 끝나게 둔다
@@ -353,13 +357,14 @@ export class ViolinSynth {
     return clip;
   }
 
-  /** 놓친 음이나 박자 밖 입력의 삑 소리. 지금 바이올린의 높은 음을 확 꺾어 낸다. 자주 들릴 수 있어 짧고 작게 */
+  /** 놓친 음이나 박자 밖 입력의 삑 소리. 지금 악기의 높은 음을 확 꺾어 낸다. 자주 들릴 수 있어 짧고 작게 */
   async squeak() {
     const { ctx } = this.ensure();
     const [tracks] = await Promise.all([this.load(), ctx.resume()]);
     const t = ctx.currentTime;
     if (this.instrument === "timpani") return this.rim(tracks);
-    for (const v of SQUEAK) this.note(tracks, "A5", t, SQUEAK_LENGTH, v);
+    const high = this.instrument === "flute" ? "E5" : "A5"; // 녹음에 있는 가장 높은 음
+    for (const v of SQUEAK) this.note(tracks, high, t, SQUEAK_LENGTH, { ...v, as: this.instrument });
   }
 
   /** 북마다 마지막으로 친 소리와 그 시각. 같은 북을 다시 치면 앞 울림을 줄인다 */
@@ -437,16 +442,23 @@ export class ViolinSynth {
     osc.onended = () => this.playing.delete(osc);
   }
 
-  /** 바이올린 녹음에서 음 하나를 at부터 duration초 동안 낸다 */
-  private note(tracks: Tracks, pitch: string, at: number, duration: number, { shift = 0, bend = 0, gain: level = 1, attack = ATTACK, out = undefined as AudioNode | undefined } = {}) {
+  /** 바이올린이나 플루트 녹음에서 음 하나를 어디서 어떻게 틀지 */
+  private voice(tracks: Tracks, pitch: string, as: Instrument) {
+    // 플루트 녹음은 비브라토가 들어 있고, 바이올린이 내 주는 음 높이까지는 담고 있지 않다
+    if (as === "flute") return { buffer: tracks.flute, offset: fluteOffset(pitch)!, rate: 1, volume: FLUTE_GAIN, vibrato: false };
+    const { gain: volume, vibrato } = SOUNDS[this.sound];
+    return { buffer: tracks[this.sound], ...sampleOf(this.sound, pitch), volume, vibrato };
+  }
+
+  /** 녹음에서 음 하나를 at부터 duration초 동안 낸다. as가 없으면 바이올린 */
+  private note(tracks: Tracks, pitch: string, at: number, duration: number, { shift = 0, bend = 0, gain: level = 1, attack = ATTACK, out = undefined as AudioNode | undefined, as = "violin" as Instrument } = {}) {
     const { ctx, master } = this.ensure();
-    const { gain: volume, vibrato: addVibrato } = SOUNDS[this.sound];
-    const sample = sampleOf(this.sound, pitch);
-    const { offset } = sample;
+    const sample = this.voice(tracks, pitch, as);
+    const { offset, volume, vibrato: addVibrato } = sample;
     const rate = sample.rate * 2 ** (shift / 12);
     const end = at + duration + RELEASE * 5;
     const source = ctx.createBufferSource();
-    source.buffer = tracks[this.sound];
+    source.buffer = sample.buffer;
     source.playbackRate.setValueAtTime(rate, at);
     if (bend) source.playbackRate.linearRampToValueAtTime(rate * 2 ** (bend / 12), at + duration);
     const vibrato = ctx.createOscillator();

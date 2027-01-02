@@ -17,7 +17,7 @@ function Aim() {
 
 /** 시작 화면과 랭킹 뒤에 깔리는 공연장. staring이면 잠시 뒤 단원 전원이 나를 쳐다본다. */
 export function Backdrop({ staring }: { staring: boolean }) {
-  const live = useRef<Live>({ songTime: null, gauge: 90, glanceUntil: -1, clock: 0, manual: null, hits: [], curtain: null });
+  const live = useRef<Live>({ songTime: null, gauge: 90, glanceUntil: -1, clock: 0, manual: null, hits: [], blow: null, curtain: null });
   return (
     <div className="backdrop" aria-hidden="true">
       <Canvas shadows camera={{ fov: 52, near: 0.05, far: 60, position: MY_EYE }} dpr={[1, 2]}>

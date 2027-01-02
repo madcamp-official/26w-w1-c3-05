@@ -93,6 +93,7 @@ export function usePerformance({ instrument, synth, live, setGauge, practice = f
     setProgress(0);
     live.current.gauge = START_GAUGE;
     live.current.manual = null;
+    live.current.blow = null;
     live.current.hits = [];
     setGauge(START_GAUGE);
   }, [live, setGauge]);
@@ -208,6 +209,7 @@ export function usePerformance({ instrument, synth, live, setGauge, practice = f
       const move = (pitch: string, duration: number, fingering?: Fingering, roll = false) => {
         const at = live.current.clock;
         if (instrument === "violin") live.current.manual = { fingering: fingering ?? fingeringOf(pitch), at, duration };
+        else if (instrument === "flute") live.current.blow = { pitch, at, duration };
         else {
           const drum = keys.findIndex((k) => k.pitch === pitch);
           live.current.hits = Object.assign([...live.current.hits], { [drum]: { drum, at, duration, roll } });
