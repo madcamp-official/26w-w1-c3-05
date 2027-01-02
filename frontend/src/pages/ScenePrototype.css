@@ -172,6 +172,7 @@ body {
   }
 }
 .sheet header {
+  flex-wrap: wrap;
   display: flex;
   align-items: baseline;
   justify-content: flex-end;
@@ -182,6 +183,13 @@ body {
   margin-right: auto;
   font-size: 14px;
   font-style: normal;
+}
+.sheet header:has(.directions) em {
+  order: -1;
+  flex-basis: 100%;
+}
+.sheet header:has(.directions) {
+  padding-top: 2px;
 }
 .sheet header b {
   font: 700 22px var(--display);

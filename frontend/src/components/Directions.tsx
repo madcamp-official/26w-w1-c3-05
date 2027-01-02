@@ -11,7 +11,7 @@ const HAIRPIN = {
   dim: { word: "dim.", meaning: "점점 여리게", path: "M2 2 L118 11 L2 20" },
 };
 
-/** 레인 옆에 띄우는 빠르기말·셈여림·헤어핀. 노트를 가리지 않고, 판정에도 영향이 없다. */
+/** 레인 판 왼쪽 위에 적는 빠르기말·셈여림·헤어핀. 노트가 지나는 자리는 가리지 않고, 판정에도 영향이 없다. */
 export function Directions({ time }: { time: () => number | null }) {
   const [now, setNow] = useState<Direction>(() => directionAt(time()));
   const fill = useRef<SVGRectElement>(null);
@@ -31,30 +31,31 @@ export function Directions({ time }: { time: () => number | null }) {
 
   const hairpin = now.hairpin && HAIRPIN[now.hairpin.type];
   return (
-    <aside className="directions" aria-label="연주 지시">
+    <div className="directions" aria-label="연주 지시">
       <p className="tempo">
         <b>{TEMPO}</b> ♩ = {BPM}
       </p>
-      {/* key가 바뀌면 새 지시가 번지며 나타난다 */}
-      <p key={now.dynamic} className="dynamic">
-        <b aria-label={now.dynamic}>{GLYPHS[now.dynamic]}</b>
-        <span>{MEANING[now.dynamic]}</span>
+      <p className="expression">
+        {/* key가 바뀌면 새 지시가 서서히 나타난다 */}
+        <b key={`mark-${now.dynamic}`} className="dynamic" aria-label={now.dynamic}>
+          {GLYPHS[now.dynamic]}
+        </b>
+        {hairpin ? (
+          <span key={hairpin.word} className="hairpin">
+            <i>{hairpin.word}</i>
+            <svg viewBox="0 0 120 22" preserveAspectRatio="none" aria-hidden="true">
+              <clipPath id="hairpin-done">
+                <rect ref={fill} x="0" y="0" width="0" height="22" />
+              </clipPath>
+              <path d={hairpin.path} className="rest" />
+              <path d={hairpin.path} className="done" clipPath="url(#hairpin-done)" />
+            </svg>
+            {hairpin.meaning}
+          </span>
+        ) : (
+          <span key={`meaning-${now.dynamic}`}>{MEANING[now.dynamic]}</span>
+        )}
       </p>
-      {hairpin && (
-        <div key={hairpin.word} className="hairpin">
-          <svg viewBox="0 0 120 22" aria-hidden="true">
-            <clipPath id="hairpin-done">
-              <rect ref={fill} x="0" y="0" width="0" height="22" />
-            </clipPath>
-            <path d={hairpin.path} className="rest" />
-            <path d={hairpin.path} className="done" clipPath="url(#hairpin-done)" />
-          </svg>
-          <p>
-            <b>{hairpin.word}</b>
-            <span>{hairpin.meaning}</span>
-          </p>
-        </div>
-      )}
-    </aside>
+    </div>
   );
 }

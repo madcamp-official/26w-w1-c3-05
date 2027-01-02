@@ -1,105 +1,63 @@
-/* 레인 판 왼쪽 바깥, 판정선 가까이. 노트 위에는 아무것도 올리지 않는다 */
+/* 레인 판 머리말 왼쪽, 곡 제목 맞은편. 노트가 지나는 자리 밖이다 */
 .directions {
-  position: absolute;
-  right: calc(100% + 20px);
-  bottom: 36px;
-  width: 150px;
+  margin-right: auto;
   display: grid;
-  justify-items: end;
-  gap: 8px;
+  justify-items: start;
   color: var(--cream);
-  text-align: right;
-  text-shadow:
-    0 1px 3px #000,
-    0 0 14px #000;
-  pointer-events: none;
-}
-/* 뒤의 3D 화면 위에서도 읽히게 남색을 옅게 번지게 깐다 */
-.directions::before {
-  content: "";
-  position: absolute;
-  inset: -24px -30px;
-  z-index: -1;
-  background: radial-gradient(closest-side, rgb(11 18 48 / 0.78), rgb(11 18 48 / 0.5) 60%, transparent);
+  white-space: nowrap;
 }
 .directions p {
   margin: 0;
 }
 .directions .tempo {
-  padding-bottom: 4px;
-  border-bottom: 3px double var(--gold);
-  font-size: 14px;
-  white-space: nowrap;
+  font-size: 12px;
 }
 .directions .tempo b {
-  margin-right: 6px;
-  font: italic 700 22px var(--display);
+  margin-right: 4px;
+  font: italic 700 18px var(--display);
 }
-.directions .dynamic,
+.directions .expression,
 .directions .hairpin {
-  animation: direction-in 0.6s ease-out;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
 }
 .directions .dynamic {
-  display: grid;
-  justify-items: end;
-}
-.directions .dynamic b {
-  font: 52px/1.1 "Bravura", serif;
+  min-width: 34px;
+  font: 30px/1 "Bravura", serif;
   color: #f5dc93;
 }
-.directions span {
-  font-size: 13px;
+.directions .dynamic,
+.directions .expression > span {
+  animation: direction-in 0.8s ease-out;
 }
-.directions .hairpin svg {
-  display: block;
-  width: 120px;
-  height: 22px;
-  margin-left: auto;
+.directions i {
+  font: italic 700 16px var(--display);
+}
+.directions svg {
+  width: 44px;
+  height: 12px;
   fill: none;
-  stroke-width: 2.5;
-  filter: drop-shadow(0 1px 3px #000);
+  stroke-width: 1.5;
 }
-.directions .hairpin .rest {
+.directions svg path {
+  vector-effect: non-scaling-stroke;
+}
+.directions .rest {
   stroke: rgb(241 226 184 / 0.4);
 }
-.directions .hairpin .done {
+.directions .done {
   stroke: #f5dc93;
-}
-.directions .hairpin b {
-  margin-right: 6px;
-  font: italic 700 19px var(--display);
-}
-/* 옆에 자리가 없으면 레인 판 위에 한 줄로 둔다 */
-@media (max-width: 939px) {
-  .directions {
-    right: 0;
-    left: 0;
-    bottom: calc(100% + 12px);
-    width: auto;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    gap: 16px;
-    white-space: nowrap;
-  }
-  .directions .tempo,
-  .directions .dynamic span,
-  .directions .hairpin svg {
-    display: none;
-  }
-  .directions .dynamic b {
-    font-size: 32px;
-  }
 }
 @keyframes direction-in {
   from {
     opacity: 0;
-    scale: 1.2;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .directions .dynamic,
-  .directions .hairpin {
+  .directions .expression > span {
     animation: none;
   }
 }
