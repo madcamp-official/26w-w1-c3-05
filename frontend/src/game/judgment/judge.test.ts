@@ -181,6 +181,49 @@ describe("판정", () => {
   });
 });
 
+describe("MAX COMBO와 PERFECT PLAY", () => {
+  /** 모든 음표를 맞게 치되, offsets에 적은 음표만 그만큼 어긋나게 친다 */
+  const play = (offsets: Record<number, number> = {}) => {
+    const j = judge();
+    chart.forEach((n, i) => j.press(n.key!, n.startTime + (offsets[i] ?? 0)));
+    return j;
+  };
+
+  it("모두 PERFECT면 둘 다 된다", () => {
+    const j = play();
+    expect([j.isMaxCombo, j.isPerfectPlay, j.feat]).toEqual([true, true, "perfect"]);
+  });
+
+  it("GREAT나 GOOD이 섞이면 MAX COMBO만 된다", () => {
+    const j = play({ 3: 0.1 });
+    expect([j.isMaxCombo, j.isPerfectPlay, j.feat]).toEqual([true, false, "max"]);
+  });
+
+  it("WRONG이나 MISS가 하나라도 있으면 둘 다 안 된다", () => {
+    const wrong = judge();
+    chart.forEach((n, i) => wrong.press(i === 0 ? "S" : n.key!, n.startTime));
+    expect(wrong.isMaxCombo).toBe(false);
+    const missed = judge();
+    chart.slice(1).forEach((n) => missed.press(n.key!, n.startTime));
+    expect(missed.isMaxCombo).toBe(false);
+  });
+
+  it("박자 밖 입력이 있으면 콤보가 끊기지 않아도 인정하지 않는다", () => {
+    const j = judge();
+    j.press(chart[0].key!, 0);
+    j.press(chart[0].key!, 0.05);
+    chart.slice(1).forEach((n) => j.press(n.key!, n.startTime));
+    expect(j.maxCombo).toBe(chart.length);
+    expect(j.isMaxCombo).toBe(false);
+  });
+
+  it("곡이 끝나기 전에는 안 된다", () => {
+    const j = judge();
+    j.press(chart[0].key!, 0);
+    expect(j.isMaxCombo).toBe(false);
+  });
+});
+
 describe("테스트용 인내심 바닥", () => {
   it("floor를 두면 모두 놓쳐도 게임 오버 없이 끝까지 판정한다", () => {
     const j = judge();

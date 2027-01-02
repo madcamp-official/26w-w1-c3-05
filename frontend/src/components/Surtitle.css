@@ -1,0 +1,47 @@
+/* 남색 판에 금테 두 줄. 단원 인내심 게이지 아래, 객석 위쪽에 걸린다 */
+.surtitle {
+  position: absolute;
+  z-index: 5;
+  top: 96px;
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  min-width: min(430px, 90vw);
+  padding: 9px 44px 11px;
+  border: 1px solid #c9a24e;
+  outline: 1px solid #c9a24e;
+  outline-offset: 4px;
+  background: linear-gradient(rgb(19 28 63 / 0.95), rgb(11 18 48 / 0.95));
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.65);
+  color: var(--cream);
+  font-family: var(--text);
+  text-align: center;
+  pointer-events: none;
+  animation: surtitle-in 0.6s ease-out;
+}
+.surtitle b {
+  display: block;
+  font: 700 40px/1.1 var(--display);
+  /* 글자 간격이 오른쪽에만 남지 않게 */
+  letter-spacing: 0.2em;
+  text-indent: 0.2em;
+}
+.surtitle[data-feat="perfect"] b {
+  background: var(--foil);
+  background-clip: text;
+  color: transparent;
+}
+.surtitle small {
+  font-size: 13px;
+}
+@keyframes surtitle-in {
+  from {
+    opacity: 0;
+    translate: -50% -8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .surtitle {
+    animation: none;
+  }
+}

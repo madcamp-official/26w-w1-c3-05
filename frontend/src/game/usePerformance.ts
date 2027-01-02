@@ -3,7 +3,7 @@ import type { Mark } from "../components/ScoreSheet";
 import type { Touch, ViolinSynth } from "./audio/violinSynth";
 import { Judge } from "./judgment/judge";
 import { INSTRUMENTS, type Instrument } from "./instruments";
-import { type Difficulty, type Judgment, type JudgmentEvent, RULES, START_GAUGE } from "./judgment/rules";
+import { type Difficulty, type Feat, type Judgment, type JudgmentEvent, RULES, START_GAUGE } from "./judgment/rules";
 import type { Live } from "./scene/Ensemble";
 import { type Fingering, fingeringOf } from "./scene/rig/bowing";
 import { COUNT_IN, countIn } from "./score/backing";
@@ -18,6 +18,8 @@ export type Board = {
   combo: number;
   maxCombo: number;
   counts: Record<Judgment, number>;
+  /** 곡 처음부터 끝까지 친 판의 MAX COMBO·PERFECT PLAY */
+  feat: Feat | null;
   /** 저장 API에 전달할 발생 순서의 판정 이벤트 (EXTRA 포함). */
   judgments: readonly JudgmentEvent[];
   extraHits: number;
@@ -28,7 +30,7 @@ export type Board = {
 /** 판정 표시를 붙일 음표. 박자 밖 입력처럼 대상 음표가 없으면 null */
 export type JudgedNote = { noteId: number; key: string };
 
-const EMPTY: Board = { score: 0, combo: 0, maxCombo: 0, counts: { PERFECT: 0, GREAT: 0, GOOD: 0, WRONG: 0, MISS: 0 }, judgments: [], extraHits: 0, last: null };
+const EMPTY: Board = { score: 0, combo: 0, maxCombo: 0, counts: { PERFECT: 0, GREAT: 0, GOOD: 0, WRONG: 0, MISS: 0 }, judgments: [], extraHits: 0, feat: null, last: null };
 const WRONG_DURATION = 0.3;
 const INPUT_GRACE = 0.05;
 /** 대신 내는 음에 넘길 때 겹치는 시간과, 늦게 쳐도 내 음이 내는 가장 짧은 길이(초) */
@@ -77,7 +79,7 @@ export function usePerformance({ instrument, synth, live, setGauge, practice = f
       const j = judge.current!;
       const judged = chart[first.current + index];
       const note = index >= 0 && judged?.key ? { noteId: judged.noteId, key: judged.key } : null;
-      setBoard({ score: j.score, combo: j.combo, maxCombo: j.maxCombo, counts: { ...j.counts }, judgments: [...j.judgments], extraHits: j.extraHits, last: { judgment: last, id: ++lastId.current, note, pressed } });
+      setBoard({ score: j.score, combo: j.combo, maxCombo: j.maxCombo, counts: { ...j.counts }, judgments: [...j.judgments], extraHits: j.extraHits, feat: first.current === 0 ? j.feat : null, last: { judgment: last, id: ++lastId.current, note, pressed } });
       live.current.gauge = j.gauge;
       setGauge(j.gauge);
     },

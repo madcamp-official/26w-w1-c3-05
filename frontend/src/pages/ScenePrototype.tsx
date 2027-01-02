@@ -7,17 +7,18 @@ import { Hud } from "../components/Hud";
 import { Judgment } from "../components/Judgment";
 import { Result } from "../components/Result";
 import { ScoreSheet } from "../components/ScoreSheet";
+import { Surtitle } from "../components/Surtitle";
 import { SOUNDS, type Sound } from "../game/audio/violinSamples";
 import { ViolinSynth } from "../game/audio/violinSynth";
 import { APPLAUSE, type Grade, RESULT_DELAY, starersOf } from "../game/curtain";
 import { INSTRUMENTS, type Instrument } from "../game/instruments";
-import { type Difficulty, RULES, gradeOf } from "../game/judgment/rules";
+import { type Difficulty, FEATS, type Feat, RULES, gradeOf } from "../game/judgment/rules";
 import { type Live, Me, MyTimpani, Musician } from "../game/scene/Ensemble";
 import { CONDUCTOR, MY_EYE, OTHER_SEATS, violinSeats } from "../game/scene/layout";
 import { Hall } from "../game/scene/props/Hall";
 import { MOOD_LABEL, moodOf } from "../game/scene/rig/gaze";
 import { codeOf, keyNoteOf } from "../game/score/keys";
-import { usePerformance } from "../game/usePerformance";
+import { type Board, usePerformance } from "../game/usePerformance";
 import "../theme.css";
 import "./ScenePrototype.css";
 
@@ -35,6 +36,8 @@ const query = new URLSearchParams(window.location.search);
 const frozenTime = query.has("t") ? Number(query.get("t")) : null;
 /** ?curtain=S&ct=1.6 은 커튼콜의 1.6초 순간을 고정해서 본다 */
 const queryGrade = query.get("curtain") as Grade | null;
+/** ?curtain=S&feat=perfect 는 MAX COMBO(max)·PERFECT PLAY(perfect) 자막까지 본다 */
+const queryFeat = query.get("feat") as Feat | null;
 const frozenCurtain = query.has("ct") ? Number(query.get("ct")) : null;
 const cam = query.get("cam")?.split(",").map(Number);
 const initialView = (query.get("view") ?? "seat") as View;
@@ -49,6 +52,15 @@ function Clock({ live, synth }: { live: RefObject<Live>; synth: ViolinSynth }) {
     live.current.songTime = now === null || now < 0 ? null : now;
   }, -1);
   return null;
+}
+
+type Preview = { grade: Grade; feat: Feat | null };
+
+/** 확인용 패널에서 MAX COMBO·PERFECT PLAY를 미리 볼 때의 결과 */
+function sampleBoard(feat: Feat, total: number): Board {
+  const great = feat === "perfect" ? 0 : Math.round(total * 0.08);
+  const score = Math.round((100000 * (total - great * 0.2)) / total);
+  return { score, combo: total, maxCombo: total, counts: { PERFECT: total - great, GREAT: great, GOOD: 0, WRONG: 0, MISS: 0 }, judgments: [], extraHits: 0, feat, last: null };
 }
 
 /** 커튼콜 동안 내 자리에서 바라보는 곳. 일어선 객석 */
@@ -163,12 +175,19 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
   useEffect(() => () => synth.stop(), [synth]);
 
   /** 확인용 패널에서 미리 보는 커튼콜의 등급 */
-  const [preview, setPreview] = useState<Grade | null>(queryGrade && queryGrade in APPLAUSE ? queryGrade : null);
+  const [preview, setPreview] = useState<Preview | null>(
+    queryGrade && queryGrade in APPLAUSE ? { grade: queryGrade, feat: queryFeat && queryFeat in FEATS ? queryFeat : null } : null,
+  );
   /** 커튼콜 중에 결과 창(레인)이 다시 떴는지 */
   const [revealed, setRevealed] = useState(false);
   // 곡을 끝까지 마치면 커튼콜. 게임 오버는 중간에 끊긴 공연이라 하지 않는다
-  const called: Grade | null = status === "clear" ? gradeOf(board.score) : status === "idle" ? preview : null;
+  const called: Grade | null = status === "clear" ? gradeOf(board.score) : status === "idle" ? (preview?.grade ?? null) : null;
   const away = called !== null && !revealed;
+  const feat = status === "clear" ? board.feat : status === "idle" ? (preview?.feat ?? null) : null;
+
+  useEffect(() => {
+    if (called && feat) synth.fanfare(feat).catch(console.error);
+  }, [called, feat, synth]);
 
   useEffect(() => {
     if (!called) return;
@@ -268,6 +287,8 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
         onPause={pause}
         onResume={resume}
       />
+
+      {away && feat && <Surtitle feat={feat} />}
 
       <section className={`sheet${mode === "notes" ? " lanes" : ""}${away ? " away" : ""}`} inert={away} aria-label={mode === "notes" ? "연주 레인" : "악보"}>
         <header>
@@ -397,6 +418,17 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
         )}
         <Judgment countdown={game.countdown} last={board.last} keys={keys} />
         {(status === "over" || (status === "clear" && revealed)) && <Result board={board} over={status === "over"} onRetry={start} onClose={stop} />}
+        {status === "idle" && preview?.feat && revealed && (
+          <Result
+            board={sampleBoard(preview.feat, game.chart.length)}
+            over={false}
+            onRetry={() => {
+              setPreview(null);
+              start();
+            }}
+            onClose={endPreview}
+          />
+        )}
       </section>
 
       <aside className="panel">
@@ -495,15 +527,31 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
                   <button
                     key={g}
                     disabled={status !== "idle"}
-                    aria-pressed={preview === g}
+                    aria-pressed={preview?.grade === g && !preview.feat}
                     onClick={(e) => {
                       e.currentTarget.blur();
                       endPreview();
                       // 같은 등급을 다시 눌러도 처음부터 보여 준다
-                      if (preview !== g) window.setTimeout(() => setPreview(g));
+                      if (preview?.grade !== g || preview.feat) window.setTimeout(() => setPreview({ grade: g, feat: null }));
                     }}
                   >
                     {g}
+                  </button>
+                ))}
+              </div>
+              <div className="steps">
+                {(Object.keys(FEATS) as Feat[]).map((f) => (
+                  <button
+                    key={f}
+                    disabled={status !== "idle"}
+                    aria-pressed={preview?.feat === f}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      endPreview();
+                      if (preview?.feat !== f) window.setTimeout(() => setPreview({ grade: "S", feat: f }));
+                    }}
+                  >
+                    {FEATS[f].name}
                   </button>
                 ))}
               </div>
