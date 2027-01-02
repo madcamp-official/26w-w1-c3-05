@@ -20,10 +20,12 @@ describe("커튼콜", () => {
   });
 
   it("등급이 낮을수록 객석 반응과 소리가 줄어든다", () => {
-    const grades = ["S", "A", "B", "C", "D"] as const;
-    const loud = grades.map((g) => (g === "D" ? 0 : APPLAUSE[g].sounds.reduce((s, x) => s + x.gain, 0)));
+    const grades = ["S", "A", "B", "C", "D", "F"] as const;
+    const loud = grades.map((g) => (APPLAUSE[g].rate === 0 ? 0 : APPLAUSE[g].sounds.reduce((s, x) => s + x.gain, 0)));
     expect(loud).toEqual([...loud].sort((a, b) => b - a));
     const standing = grades.map((g) => APPLAUSE[g].stand);
     expect(standing).toEqual([...standing].sort((a, b) => b - a));
+    expect(APPLAUSE.F.clap).toBeLessThan(APPLAUSE.D.clap);
+    expect(APPLAUSE.F.sounds.reduce((sum, sound) => sum + sound.gain, 0)).toBeLessThan(APPLAUSE.D.sounds.reduce((sum, sound) => sum + sound.gain, 0));
   });
 });

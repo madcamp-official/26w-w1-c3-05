@@ -103,24 +103,23 @@ erDiagram
 - `POST /api/auth/logout`: 현재 Bearer 세션 폐기, 204. 회원 비밀번호는 Argon2id 해시, 세션은 SHA-256 토큰 해시. 회원 세션 30일, 게스트 만료일 없음.
 - `GET /api/songs`: items 배열의 각 곡과 악기/난이도별 최신 버전 악보. 악보 항목에는 chart_id, instrument, difficulty, total_notes, file_path가 있다.
 - `POST /api/records`: 기존 요청 형식 유지. judgments 배열에 EXTRA 추가 가능. 응답에 song_id, extra_hits, is_max_combo, is_perfect_play, my_best 추가.
-- `GET /api/records/me/bests?song_id=...`: 악기/난이도/곡별 최고 기록 목록. 기존 /me, /me/best와 /api/leaderboard에는 선택적 song_id 필터 추가.
+- `GET /api/records/me/bests?song_id=...`: 악기/난이도/곡별 최고 기록 목록. 기존 /me, /me/best와 /api/leaderboard에는 선택적 song_id 필터 추가. 생략하면 모두 전체 곡을 조회한다.
 - 닉네임/로그인 ID 중복은 409, 존재하지 않는/만료/폐기된 토큰은 401, 잘못된 악보와 판정은 422.
 
 ## 점수와 최고 기록
 
-PR #33의 100,000점 만점 및 S/A/B/C/D 등급을 유지한다.
-PR #32에서 아직 확정되지 않은 인내심은 현재 dev 프론트의 `game/judgment/rules.ts`에 맞춰 구현했다.
+100,000점 만점은 유지하고 등급 기준은 S ≥ 95,000, A ≥ 90,000, B ≥ 80,000,
+C ≥ 70,000, D ≥ 60,000, F < 60,000으로 통일한다. 등급은 조회 시 점수에서 계산하므로
+기존 저장 점수·정확도·게이지를 변경하지 않는다.
 
-| 난이도 | PERFECT | GREAT | GOOD | WRONG | MISS | EXTRA |
+| 공통 인내심 | PERFECT | GREAT | GOOD | WRONG | MISS | EXTRA |
 |---|---:|---:|---:|---:|---:|---:|
-| easy | +2 | +1 | 0 | -8 | -10 | -2 |
-| normal | +1 | +0.5 | 0 | -5 | -6 | -1.5 |
-| hard | +0.5 | +0.25 | 0 | -3 | -4 | -1 |
+| 모든 난이도 | +2 | +1 | 0 | -8 | -10 | -2 |
 
-초기 70, 최대 100. 서버는 0.25 단위로 정확히 계산하여 게임 오버를 판정한다.
-저장 시 ERD의 정수형 remaining_gauge를 유지하기 위해 반올림하고 생존한 경우 최소 1로 표시한다.
+초기 70, 최대 100. 게임 오버는 인내심이 0에 도달할 때이며 최종 게이지는 정수다.
 EXTRA는 음표 판정 수/점수/콤보에 영향을 주지 않고 인내심만 감소시킨다.
 EXTRA까지 포함한 발생 순서가 필요하며 게임 오버 또는 마지막 음표 뒤 이벤트는 거부한다.
+프론트의 Judge와 Board에는 이 순서가 기록되며 API 전송 시 judgments만 보내고 extra_hits를 별도 제출하지 않는다.
 EXTRA만으로 게임 오버한 경우도 저장한다.
 현재는 판정 배열의 일관성을 계산할 뿐, 실제 키와 입력 시간을 검증하는 부정행위 방지는 아니다.
 
@@ -152,7 +151,7 @@ MAX COMBO는 WRONG/MISS/EXTRA가 모두 0, PERFECT PLAY는 추가로 GREAT/GOOD�
 - Docker: 공식 manifest를 이미지 안에 포함하거나 볼륨으로 읽기 가능하게 제공한 뒤 backend 서비스 환경변수 CHART_CATALOG_PATH를 컨테이너 내부 경로로 설정한다. startup은 Alembic → 카탈로그 등록 → API 실행 순서. 기본 compose에는 확정 경로를 설정하지 않았다.
 - 0003 → 0004는 사용자 UUID, 게스트 토큰 해시, 기존 기록과 점수를 보존한다. 기존 중복 닉네임은 첫 등록 기준으로 유지하고 이후 중복만 _2 등 접미사를 붙인다. 기존 EXTRA가 기록되지 않았으므로 과거 기록의 EXTRA 0은 미확인 상태이고 메달을 소급 부여하지 않는다.
 - 기존 기록의 chart_id/악기/난이도/음표 수/점수와 일치하는 manifest가 없다면 마이그레이션을 중단한다. 임의 보정·삭제 금지. 빈 기존 기록 DB는 manifest 없이 업그레이드 가능하지만 /api/songs는 비어 있다.
-- **dev 머지 전** 캠프 VM DB 백업/기존 레코드 확인, 정확한 manifest 준비, 프론트 가입/로그인/EXTRA 이벤트 API 연동, 실제 Docker CI 확인이 필요하다. v2 데이터가 있는 경우 lossy downgrade를 막으므로 기존 deploy.py의 SQLite 스냅샷 복구를 사용한다.
+- **운영 기록 연동 전** 캠프 VM DB 백업/기존 레코드 확인, 정확한 manifest 준비, 프론트 가입/로그인/결과 저장 API 연동 및 Docker CI 확인이 필요하다. v2 데이터가 있는 경우 lossy downgrade를 막으므로 기존 deploy.py의 SQLite 스냅샷 복구를 사용한다.
 - 외부 공개 서비스 수준의 로그인 요청 제한과 악성 클라이언트 방어는 후속 작업이다.
 
 ## 검증
