@@ -229,6 +229,36 @@ body {
   fill: var(--wine);
   stroke: var(--wine);
 }
+/* 마지막 음이 지나간 레인 정가운데에, 프로그램북의 끝인사처럼 적는다 */
+.fin {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  color: var(--ink);
+  font: italic 700 96px / 1 var(--display);
+  pointer-events: none;
+  animation: fin-in 0.9s ease-out;
+}
+.lanes .fin {
+  color: #f5dc93;
+  text-shadow: 0 2px 10px #000;
+}
+.band .fin {
+  font-size: 64px;
+}
+@keyframes fin-in {
+  from {
+    opacity: 0;
+    scale: 1.12;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fin {
+    animation: none;
+  }
+}
 .overlay {
   position: absolute;
   inset: 0;

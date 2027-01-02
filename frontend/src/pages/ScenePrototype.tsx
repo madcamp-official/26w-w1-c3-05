@@ -12,7 +12,7 @@ import { ScoreSheet } from "../components/ScoreSheet";
 import { Surtitle } from "../components/Surtitle";
 import { SOUNDS, type Sound } from "../game/audio/violinSamples";
 import { ViolinSynth } from "../game/audio/violinSynth";
-import { APPLAUSE, type Grade, RESULT_DELAY, starersOf } from "../game/curtain";
+import { APPLAUSE, FIN_SECONDS, type Grade, RESULT_DELAY, starersOf } from "../game/curtain";
 import { INSTRUMENTS, type Instrument } from "../game/instruments";
 import { type Difficulty, FEATS, type Feat, RULES, gradeOf } from "../game/judgment/rules";
 import { type Live, Me, MyFlute, MyPercussion, MyTimpani, Musician } from "../game/scene/Ensemble";
@@ -194,9 +194,22 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
   /** 커튼콜 중에 결과 창(레인)이 다시 떴는지 */
   const [revealed, setRevealed] = useState(false);
   // 곡을 끝까지 마치면 커튼콜. 게임 오버는 중간에 끊긴 공연이라 하지 않는다
-  const called: Grade | null = status === "clear" ? gradeOf(board.score) : status === "idle" ? (preview?.grade ?? null) : null;
+  const ended: Grade | null = status === "clear" ? gradeOf(board.score) : status === "idle" ? (preview?.grade ?? null) : null;
+  /** 곡이 끝나면 레인에 fin.을 먼저 보여 주고 나서 커튼콜을 시작한다 */
+  const [finDone, setFinDone] = useState(frozenCurtain !== null);
+  const fin = ended !== null && !finDone;
+  const called = finDone ? ended : null;
   const away = called !== null && !revealed;
   const feat = status === "clear" ? board.feat : status === "idle" ? (preview?.feat ?? null) : null;
+
+  useEffect(() => {
+    if (!ended) return;
+    const timer = window.setTimeout(() => setFinDone(true), FIN_SECONDS * 1000);
+    return () => {
+      window.clearTimeout(timer);
+      setFinDone(frozenCurtain !== null);
+    };
+  }, [ended]);
 
   useEffect(() => {
     if (called && feat) synth.fanfare(feat).catch(console.error);
@@ -231,10 +244,13 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
     // 누른 순간만 쓴다. 떼는 시점은 화면의 키 표시를 끄는 데만 쓰고 소리와 동작에는 영향이 없다
     const down = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      // 커튼콜 중에 누른 Space와 ESC는 결과 창을 바로 띄우기만 한다
-      if (away && (e.code === "Space" || e.code === "Escape")) {
+      // fin.과 커튼콜 중에 누른 Space와 ESC는 결과 창을 바로 띄우기만 한다
+      if ((fin || away) && (e.code === "Space" || e.code === "Escape")) {
         e.preventDefault();
-        if (!e.repeat) setRevealed(true);
+        if (!e.repeat) {
+          setFinDone(true);
+          setRevealed(true);
+        }
         return;
       }
       if (e.code === "Space") {
@@ -270,7 +286,7 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", blur);
     };
-  }, [status, away, keys, start, stop, pause, resume, press]);
+  }, [status, fin, away, keys, start, stop, pause, resume, press]);
 
   return (
     <main className="proto">
@@ -321,6 +337,7 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
           ) : (
             <ScoreSheet clef={clef} chart={game.chart} time={time} markOf={game.markOf} hints={hints} preview={game.from} />
           )}
+          {fin && <p className="fin">fin.</p>}
           {status === "paused" && (
             <div className="overlay">
               <h2>일시정지</h2>

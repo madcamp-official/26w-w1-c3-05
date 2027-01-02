@@ -34,6 +34,9 @@ export const APPLAUSE: Record<Grade, Applause> = {
   F: { stand: 0, clap: 0.012, cheer: 0, rate: 0, sounds: CLAP_TIMES.map((at) => ({ name: "clap" as const, gain: 0.4, at })) },
 };
 
+/** 마지막 음이 지나가고 박수가 나오기 전에 fin.을 보여 주는 시간(초) */
+export const FIN_SECONDS = 1.8;
+
 /** 박수가 시작되고 결과 창이 다시 뜨기까지(초) */
 export const RESULT_DELAY = 2.6;
 
