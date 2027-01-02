@@ -6,9 +6,9 @@ export type Backing = { pitch: string; time: number; duration: number; gain: num
 
 /** 다른 악기들의 합주. 악보 0초에서 시작하고, 만드는 법은 scripts/make_backing.py */
 const BACKING_URL = "/audio/canon/backing.mp3";
-/** 내 바이올린이 앞에 들리도록 합주는 낮춰 둔다 */
+/** 내 바이올린이 앞에 들리도록 합주는 낮춰 둔다. 확인용 패널의 100% */
 const BACKING_GAIN = 0.53;
-/** 대신 연주해 주는 음의 크기. 내가 치는 음(1)보다 조금 작고, 낮춰 둔 합주보다는 앞에 들린다 */
+/** 대신 연주해 주는 음의 크기. 내가 치는 음(1)보다 조금 작고, 낮춰 둔 합주보다는 앞에 들린다. 확인용 패널의 100% */
 const AUTO_GAIN = 0.7;
 /**
  * 연주 중에는 대신 내는 음을 악보보다 이만큼(초) 더 끌어, 다음 음을 치기까지의 틈을 메운다.
@@ -55,6 +55,10 @@ export class ViolinSynth {
   private tapped: GainNode | null = null;
   /** 연주 중에 대신 내려고 예약한 음. at은 시작하는 오디오 시각 */
   private autos: { gain: GainNode; at: number }[] = [];
+  /** 자동 연주와 합주의 음량을 한꺼번에 바꾸는 노드. 이미 예약한 소리에도 바로 적용된다 */
+  private autoBus: GainNode | null = null;
+  private backingBus: GainNode | null = null;
+  private volume = { auto: 1, backing: 1 };
 
   private ensure() {
     if (!this.ctx) {
@@ -62,8 +66,21 @@ export class ViolinSynth {
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.25;
       this.master.connect(this.ctx.destination);
+      this.autoBus = this.ctx.createGain();
+      this.autoBus.gain.value = AUTO_GAIN * this.volume.auto;
+      this.autoBus.connect(this.master);
+      this.backingBus = this.ctx.createGain();
+      this.backingBus.gain.value = BACKING_GAIN * this.volume.backing;
+      this.backingBus.connect(this.ctx.destination);
     }
     return { ctx: this.ctx, master: this.master! };
+  }
+
+  /** 자동 연주나 합주의 음량. 1이 기본값이다 */
+  setVolume(part: "auto" | "backing", ratio: number) {
+    this.volume[part] = ratio;
+    const bus = part === "auto" ? this.autoBus : this.backingBus;
+    bus?.gain.setTargetAtTime((part === "auto" ? AUTO_GAIN : BACKING_GAIN) * ratio, this.ctx!.currentTime, 0.02);
   }
 
   /** 합주와 바이올린 녹음을 받아 둔다. 실패하면 다음에 다시 시도한다 */
@@ -108,12 +125,10 @@ export class ViolinSynth {
     if (session !== this.session) return false;
     this.origin = ctx.currentTime + lead - from;
     for (const e of events) this.pluck(e, this.origin + from + e.time);
-    this.autos = this.schedule(tracks, auto, from, AUTO_GAIN, AUTO_HOLD);
+    this.autos = this.schedule(tracks, auto, from, this.autoBus!, AUTO_HOLD);
     const source = ctx.createBufferSource();
     source.buffer = tracks.backing;
-    const gain = ctx.createGain();
-    gain.gain.value = BACKING_GAIN;
-    source.connect(gain).connect(ctx.destination);
+    source.connect(this.backingBus!);
     source.start(this.origin + from, from);
     this.playing.add(source);
     source.onended = () => this.playing.delete(source);
@@ -134,17 +149,17 @@ export class ViolinSynth {
     if (!(await this.accompany([], 0.6, from))) return; // 오디오를 준비하는 사이에 멈춤을 누른 경우
     const tracks = await this.load();
     this.schedule(tracks, score, from);
-    this.schedule(tracks, auto, from, AUTO_GAIN); // 듣기에서는 끊을 입력이 없으니 악보 길이대로 낸다
+    this.schedule(tracks, auto, from, this.autoBus!); // 듣기에서는 끊을 입력이 없으니 악보 길이대로 낸다
     this.timers.push(window.setTimeout(onEnd, (length - from + 2) * 1000));
   }
 
-  private schedule(tracks: Tracks, notes: Note[], from: number, gain = 1, hold = 0) {
+  private schedule(tracks: Tracks, notes: Note[], from: number, out?: AudioNode, hold = 0) {
     return notes
       .filter((note) => note.startTime >= from)
       .flatMap((note) =>
         note.sounds.map((s) => {
           const at = this.origin! + note.startTime + s.offset;
-          return { at, gain: this.note(tracks, s.pitch, at, s.duration + hold, { gain }) };
+          return { at, gain: this.note(tracks, s.pitch, at, s.duration + hold, { out }) };
         }),
       );
   }
@@ -223,7 +238,7 @@ export class ViolinSynth {
   }
 
   /** 바이올린 녹음에서 음 하나를 at부터 duration초 동안 낸다 */
-  private note(tracks: Tracks, pitch: string, at: number, duration: number, { shift = 0, bend = 0, gain: level = 1 } = {}) {
+  private note(tracks: Tracks, pitch: string, at: number, duration: number, { shift = 0, bend = 0, gain: level = 1, out = undefined as AudioNode | undefined } = {}) {
     const { ctx, master } = this.ensure();
     const { gain: volume, vibrato: addVibrato } = SOUNDS[this.sound];
     const sample = sampleOf(this.sound, pitch);
@@ -245,7 +260,7 @@ export class ViolinSynth {
     gain.gain.linearRampToValueAtTime(volume * level, at + 0.012); // 치는 순간이 또렷해야 박자가 느껴진다
     // 음 길이가 다 될 때까지 같은 크기로 끌고 그 뒤에 줄인다. 일찍 줄이면 다음 음까지 빈틈이 생긴다
     gain.gain.setTargetAtTime(0, at + duration, RELEASE);
-    source.connect(gain).connect(master);
+    source.connect(gain).connect(out ?? master);
     source.start(at, offset);
     vibrato.start(at);
     for (const node of [source, vibrato]) {
