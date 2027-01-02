@@ -1,21 +1,29 @@
 .hud {
   position: absolute;
-  inset: 16px 16px auto;
+  inset: 16px 20px auto;
   display: grid;
-  grid-template-columns: 1fr minmax(260px, 420px) 1fr;
+  grid-template-columns: 1fr minmax(260px, 440px) 1fr;
   align-items: start;
   gap: 16px;
-  font-size: 12px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
+  color: var(--cream);
+  text-shadow: 0 1px 4px #000;
   /* 상자 사이의 빈 곳은 아래 3D 화면이 받는다 */
   pointer-events: none;
 }
+/* 상자 대신 위쪽을 남색으로 어둡게 깔아 글자가 읽히게 한다 */
+.hud::before {
+  content: "";
+  position: absolute;
+  inset: -16px -20px auto;
+  height: 132px;
+  background: linear-gradient(rgb(11 18 48 / 0.93), rgb(11 18 48 / 0));
+  z-index: -1;
+}
 .hud-box {
   display: grid;
-  gap: 6px;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: rgb(24 11 12 / 0.86);
+  gap: 4px;
   pointer-events: auto;
 }
 .hud-box header {
@@ -25,30 +33,47 @@
 }
 .hud-box header b {
   margin-left: auto;
-  font-size: 18px;
+  font-size: 30px;
+  line-height: 1;
+}
+/* 금박 숫자 */
+.hud-box b,
+.hud-box strong {
+  font-family: var(--display);
+  font-weight: 700;
+  background: linear-gradient(175deg, #fff3c4 20%, #c79a3e 55%, #f5dc93 80%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.65));
 }
 .hud-score {
   justify-self: start;
-  min-width: 140px;
   gap: 0;
 }
 .hud-score b {
-  font-size: 28px;
-  line-height: 1.2;
+  font-size: 52px;
+  line-height: 1.05;
+}
+.hud-combo {
+  min-width: 150px;
+  padding-top: 3px;
+  border-top: 3px double var(--gold);
 }
 .hud-combo strong {
-  font-size: 16px;
+  margin-left: 4px;
+  font-size: 22px;
 }
 .hud-progress {
   justify-self: end;
-  width: min(200px, 100%);
-  box-sizing: border-box;
+  width: min(210px, 100%);
 }
 .hud-progress button {
+  margin-top: 6px;
   min-height: 32px;
-  border: 1px solid #6d4a33;
-  border-radius: 6px;
-  background: #2b1615;
+  border: 1px solid var(--gold);
+  background: rgb(11 18 48 / 0.82);
   color: inherit;
   font: inherit;
   cursor: pointer;
@@ -58,7 +83,7 @@
   cursor: default;
 }
 .hud-progress button:focus-visible {
-  outline: 2px solid #f0c36a;
+  outline: 2px solid #f5dc93;
   outline-offset: 2px;
 }
 .hud-progress kbd {
@@ -68,33 +93,32 @@
 }
 .hud-bar {
   position: relative;
-  height: 10px;
-  overflow: hidden;
-  border-radius: 5px;
-  background: rgb(255 255 255 / 0.14);
+  height: 3px;
+  background: rgb(201 162 78 / 0.4);
 }
 .hud-bar i {
   display: block;
   height: 100%;
-  background: #e3b258;
+  background: #f5dc93;
 }
 .hud-patience {
-  --mood: #7ee0a1;
-  border: 1px solid transparent;
-  transition: border-color 0.2s;
+  --mood: var(--cream);
 }
 .hud-patience .hud-bar {
-  height: 14px;
+  height: 9px;
+  padding: 3px;
+  border: 1px solid var(--gold);
+  background: rgb(11 18 48 / 0.82);
 }
 /* 반응이 바뀌는 경계(20·40·60·80)를 눈금으로 보여준다 */
 .hud-patience .hud-bar::after {
   content: "";
   position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(90deg, transparent 0 calc(20% - 1px), rgb(24 11 12 / 0.7) calc(20% - 1px) 20%);
+  inset: 3px;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(20% - 2px), #0b1230 calc(20% - 2px) 20%);
 }
 .hud-patience .hud-bar i {
-  background: var(--mood);
+  background: #d9b25a;
   transition:
     width 0.2s ease-out,
     background-color 0.2s;
@@ -103,16 +127,23 @@
   color: var(--mood);
   font-weight: 700;
 }
-.hud-patience[data-mood="suspicious"] {
-  --mood: #ffd76a;
-}
 .hud-patience[data-mood="annoyed"] {
-  --mood: #ff9f4a;
+  --mood: #ffb36b;
+}
+.hud-patience[data-mood="annoyed"] .hud-bar i {
+  background: var(--mood);
 }
 .hud-patience[data-mood="limit"],
 .hud-patience[data-mood="over"] {
-  --mood: #ff5c4d;
+  --mood: #ff7d72;
+}
+.hud-patience[data-mood="limit"] .hud-bar,
+.hud-patience[data-mood="over"] .hud-bar {
   border-color: var(--mood);
+}
+.hud-patience[data-mood="limit"] .hud-bar i,
+.hud-patience[data-mood="over"] .hud-bar i {
+  background: var(--mood);
 }
 @media (prefers-reduced-motion: reduce) {
   .hud-patience .hud-bar i {

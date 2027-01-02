@@ -4,6 +4,7 @@ import { type RefObject, Suspense, useCallback, useEffect, useMemo, useRef, useS
 import { Object3D, type PerspectiveCamera, Vector3 } from "three";
 import { FallingNotes } from "../components/FallingNotes";
 import { Hud } from "../components/Hud";
+import { Judgment } from "../components/Judgment";
 import { ScoreSheet } from "../components/ScoreSheet";
 import { SOUNDS, type Sound } from "../game/audio/violinSamples";
 import { ViolinSynth } from "../game/audio/violinSynth";
@@ -14,6 +15,7 @@ import { Hall } from "../game/scene/props/Hall";
 import { MOOD_LABEL, moodOf } from "../game/scene/rig/gaze";
 import { KEY_NOTES, keyNoteOf } from "../game/score/keys";
 import { usePerformance } from "../game/usePerformance";
+import "../theme.css";
 import "./ScenePrototype.css";
 
 type Vec3 = [number, number, number];
@@ -312,19 +314,7 @@ export function ScenePrototype() {
             </label>
           </footer>
         )}
-        <p className="judgment" aria-live="polite">
-          {/* 박을 세는 숫자는 악보를 가리지 않게 판정과 같은 자리에 띄운다 */}
-          {game.countdown !== null && (
-            <b key={`count-${game.countdown}`} className="countdown">
-              {game.countdown}
-            </b>
-          )}
-          {board.last && (
-            <b key={board.last.id} data-judgment={board.last.judgment}>
-              {board.last.judgment === "EXTRA" ? "박자 밖" : board.last.judgment}
-            </b>
-          )}
-        </p>
+        <Judgment countdown={game.countdown} last={board.last} />
       </section>
 
       <aside className="panel">
