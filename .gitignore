@@ -54,3 +54,6 @@ DerivedDataCache/
 
 # Godot
 .godot/
+
+# 자동 배포 상태 (VM)
+.deploy/
