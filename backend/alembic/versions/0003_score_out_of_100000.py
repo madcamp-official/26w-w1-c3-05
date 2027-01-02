@@ -1,4 +1,4 @@
-"""Score plays out of 100,000 and derive accuracy from the score (API v1.4)."""
+"""Score plays out of 100,000 and derive accuracy from the score."""
 
 from alembic import op
 import sqlalchemy as sa
