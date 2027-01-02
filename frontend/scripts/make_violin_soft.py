@@ -14,8 +14,9 @@ OUT = pathlib.Path(__file__).resolve().parent.parent / "public/audio/violin/soft
 # 순서는 src/game/audio/violinSamples.ts의 SOUNDS.soft와 같아야 한다
 PITCHES = "C4 D4 E4 F4 G4 A4 B4 C5 D5 E5 F5 G5 A5".split()
 RECORDED = "C4 E4 G4 A4 C5 E5 G5 A5".split()
-VIBRATO_KEEP = 0.5  # 녹음의 비브라토를 이만큼만 남긴다
-BRIGHT_LIMIT = 0.05  # 2.5kHz 위 소리가 차지할 수 있는 몫. 넘으면 깎아서 쨍한 음을 누른다
+# 이 녹음들은 처음 몇 초가 배음이 적어 전자음처럼 들려서, 소리가 다 난 뒤부터 쓴다
+START = {"E5": 3.0, "G5": 3.0}
+VIBRATO_KEEP = 0.8  # 녹음의 비브라토를 이만큼만 남긴다
 
 
 def ffmpeg(args, data=None):
@@ -47,18 +48,6 @@ def retune(x, hz, base_hz):
     return np.interp(at[at < len(x) - 1], np.arange(len(x)), x)
 
 
-def soften(x):
-    """쨍한 높은 소리를 한도까지 낮춘다"""
-    spectrum = np.fft.rfft(x)
-    f = np.fft.rfftfreq(len(x), 1 / SR)
-    power = np.abs(spectrum) ** 2
-    high = np.clip((f - 1800) / 1400, 0, 1)  # 1.8~3.2kHz에서 서서히 걸린다
-    upper = power[f > 2500].sum()
-    lower = power.sum() - upper
-    cut = min(1.0, np.sqrt(BRIGHT_LIMIT / (1 - BRIGHT_LIMIT) * lower / upper))
-    return np.fft.irfft(spectrum * (1 - high * (1 - cut)), len(x))
-
-
 source = pathlib.Path(sys.argv[1]) / "Strings/Solo Violin/Arco Vib"
 sprite = np.zeros(int(SLOT * len(PITCHES) * SR))
 for i, pitch in enumerate(PITCHES):
@@ -67,9 +56,10 @@ for i, pitch in enumerate(PITCHES):
     x = read(source / f"LLVln_ArcoVib_{base}_p.wav")
     # 여린 녹음은 천천히 커지므로, 활이 자리 잡은 곳부터 쓴다
     loud = envelope(x[: 6 * SR], 0.05)
-    start = int(np.argmax(loud > 0.4 * np.percentile(loud, 90)))
+    start = int(START[base] * SR) if base in START else int(np.argmax(loud > 0.4 * np.percentile(loud, 90)))
     x = x[start : start + int((LENGTH + 1) * SR)]
-    x = soften(retune(x, hz, librosa.note_to_hz(base)))[: int(LENGTH * SR)]
+    # 높은 배음은 건드리지 않는다. 깎으면 레·미·파 위쪽 음이 전자음처럼 들린다
+    x = retune(x, hz, librosa.note_to_hz(base))[: int(LENGTH * SR)]
     # 음 안에서 커지고 작아지는 것을 펴서 끄는 동안 같은 크기로 들리게 한다
     level = envelope(x, 0.25)
     level[: SR // 8] = level[SR // 8]  # 맨 앞은 창이 덜 차서 값이 작다
