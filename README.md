@@ -106,6 +106,8 @@ CREATE TABLE users (
 
 ## 배포 결과물
 
+- [CI/CD 및 캠프 VM 자동 배포 가이드](docs/ci-cd.md)
+
 - **서비스 URL:**
 - **시연 영상:** (선택)
 

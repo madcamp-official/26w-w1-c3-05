@@ -1,6 +1,6 @@
 :root {
   color-scheme: dark;
-  font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  font-family: var(--text);
 }
 body {
   margin: 0;
@@ -87,6 +87,9 @@ body {
   border-color: #e3b258;
   color: #f0c36a;
 }
+.keys[hidden] {
+  display: none;
+}
 .keys {
   position: absolute;
   bottom: 16px;
@@ -102,16 +105,17 @@ body {
   justify-items: center;
   min-width: 40px;
   padding: 6px 0;
-  border-radius: 6px;
-  background: rgb(24 11 12 / 0.86);
+  border-bottom: 3px solid var(--gold);
+  background: rgb(16 24 56 / 0.93);
+  color: var(--cream);
   font-size: 12px;
 }
 .keys b {
-  font-size: 16px;
+  font: 700 20px var(--display);
 }
 .keys .on {
-  background: #e3b258;
-  color: #24100c;
+  background: var(--foil);
+  color: var(--navy);
 }
 .cast {
   position: absolute;
@@ -133,21 +137,26 @@ body {
   left: 50%;
   transform: translateX(-50%);
   width: min(720px, calc(100vw - 32px));
-  border-radius: 10px;
-  background: rgb(248 241 225 / 0.95);
-  color: #24100c;
-  box-shadow: 0 12px 40px rgb(0 0 0 / 0.45);
+  border-top: 10px solid var(--navy);
+  border-radius: 2px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow:
+    0 -3px 0 var(--gold),
+    0 18px 44px rgb(0 0 0 / 0.65);
 }
 .sheet header {
   display: flex;
   align-items: baseline;
+  justify-content: flex-end;
   gap: 10px;
-  padding: 8px 16px 0;
-  font-size: 13px;
+  padding: 6px 18px 0;
 }
 .sheet header b {
-  font-family: "Academico", Georgia, serif;
-  font-size: 18px;
+  font: 700 22px var(--display);
+}
+.sheet header span {
+  font: italic 500 17px var(--display);
 }
 .stage {
   position: relative;
@@ -155,7 +164,7 @@ body {
   padding: 0 8px;
 }
 .score .cursor {
-  stroke: #c2410c;
+  stroke: var(--gold-ink);
   stroke-width: 2;
   opacity: 0.8;
 }
@@ -181,18 +190,13 @@ body {
 }
 .score .hit,
 .score .hit * {
-  fill: #1d4ed8;
-  stroke: #1d4ed8;
+  fill: var(--gold-ink);
+  stroke: var(--gold-ink);
 }
 .score .fail,
 .score .fail * {
-  fill: #c81e1e;
-  stroke: #c81e1e;
-}
-.judgment .countdown {
-  font-size: 72px;
-  line-height: 1;
-  color: #ffd76a;
+  fill: var(--wine);
+  stroke: var(--wine);
 }
 .overlay {
   position: absolute;
@@ -201,7 +205,7 @@ body {
   place-content: center;
   justify-items: center;
   gap: 8px;
-  background: rgb(248 241 225 / 0.94);
+  background: rgb(253 252 249 / 0.95);
   text-align: center;
 }
 .overlay h2,
@@ -232,63 +236,24 @@ body {
 .sheet select {
   min-height: 34px;
   padding: 0 14px;
-  border: 1px solid #a8825f;
-  border-radius: 6px;
-  background: #fffaf0;
-  color: inherit;
+  border: 1px solid var(--gold);
+  border-radius: 2px;
+  background: var(--paper);
+  color: var(--ink);
   font: inherit;
   cursor: pointer;
 }
 .sheet button.primary {
-  background: #e3b258;
-  border-color: #e3b258;
+  background: var(--navy);
+  border-color: var(--navy);
+  color: var(--cream);
   font-weight: 700;
 }
 .sheet button:focus-visible,
 .sheet select:focus-visible,
 .sheet input:focus-visible {
-  outline: 2px solid #c2410c;
+  outline: 2px solid var(--gold-ink);
   outline-offset: 2px;
-}
-.judgment {
-  position: absolute;
-  bottom: 100%;
-  left: 0;
-  right: 0;
-  margin: 0 0 8px;
-  text-align: center;
-  font-size: 34px;
-  text-shadow: 0 2px 10px #000;
-  pointer-events: none;
-}
-.judgment b {
-  display: inline-block;
-  color: #f6e9d2;
-  animation: pop 0.18s ease-out;
-}
-.judgment [data-judgment="PERFECT"] {
-  color: #ffd76a;
-}
-.judgment [data-judgment="GREAT"] {
-  color: #7ee0a1;
-}
-.judgment [data-judgment="GOOD"] {
-  color: #86c5ff;
-}
-.judgment [data-judgment="WRONG"],
-.judgment [data-judgment="MISS"] {
-  color: #ff7a6b;
-}
-@keyframes pop {
-  from {
-    transform: scale(1.35);
-    opacity: 0.4;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .judgment b {
-    animation: none;
-  }
 }
 /* 악보 옆에 건반 안내가 들어갈 자리가 없으면 악보를 올리고 그 아래 가운데에 둔다 */
 @media (max-width: 1439px) {
@@ -300,4 +265,34 @@ body {
     left: 50%;
     transform: translateX(-50%);
   }
+}
+/* 떨어지는 노트: 뒤의 단원이 보이도록 좁게, 아래 가운데에 둔다 */
+.sheet.lanes {
+  bottom: 10px;
+  width: min(440px, calc(100vw - 32px));
+  background: rgb(11 18 48 / 0.82);
+  color: var(--cream);
+}
+.lanes .stage {
+  min-height: 0;
+}
+.falling {
+  display: block;
+  width: 100%;
+  height: clamp(220px, 46vh, 420px);
+}
+.lanes footer {
+  color: var(--cream);
+}
+.lanes footer button:not(.primary),
+.lanes footer select {
+  color: var(--ink);
+}
+.lanes footer .primary {
+  background: var(--foil);
+  border-color: var(--gold);
+  color: var(--navy);
+}
+.lanes .overlay {
+  color: var(--ink);
 }
