@@ -10,6 +10,7 @@ curl -fsS http://127.0.0.1:8080/api/health
 ```
 
 - http://localhost:8080 에서 게임을 연다. 브라우저는 같은 주소의 상대 경로 `/api/...`를 사용한다.
+- Swagger UI: http://localhost:8080/api/docs, ReDoc: http://localhost:8080/api/redoc, OpenAPI JSON: http://localhost:8080/api/openapi.json. 운영 도메인에서도 같은 경로를 사용한다. Swagger에서 `POST /api/users`의 guest_token 또는 `POST /api/auth/login`의 access_token을 받은 뒤 Authorize에 토큰 원문을 입력하면 인증 API를 테스트할 수 있다. 게스트 토큰을 등록한 상태로 회원 가입하면 기존 게스트 계정을 전환하며, 새 계정 가입은 Authorize에서 토큰을 제거한 뒤 호출한다.
 - nginx만 127.0.0.1에 공개한다. FastAPI의 8000번 포트는 Compose 내부 전용이다. 8080이 사용 중이면 실행 전에 `export ORCHESTRA_PORT=8081`을 설정한다.
 - 백엔드는 시작할 때 Alembic을 실행한다. SQLite는 프로젝트별 orchestra-data 볼륨의 /data/orchestra.db에 저장한다. 기존 로컬 backend/orchestra.db와 backend/.env는 이미지에 포함하지 않는다.
 - 실제 악보 미등록 상태에서도 시작된다. 악보가 확정되면 backend/app/data 아래 서버 메타데이터를 넣고 backend 서비스 environment에 CHART_CATALOG_PATH를 /app/app/data 아래 해당 파일의 경로로 설정한 후 재빌드한다.

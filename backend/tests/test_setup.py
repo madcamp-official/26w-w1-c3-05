@@ -28,10 +28,29 @@ async def test_health(client):
 
 
 async def test_swagger(client):
-    docs = await client.get("/docs")
+    docs = await client.get("/api/docs")
     assert docs.status_code == 200 and "SwaggerUIBundle" in docs.text
-    schema = (await client.get("/openapi.json")).json()
+    assert "/api/openapi.json" in docs.text
+    redoc = await client.get("/api/redoc")
+    assert redoc.status_code == 200 and "/api/openapi.json" in redoc.text
+    assert (await client.get("/api/docs/oauth2-redirect")).status_code == 200
+    response = await client.get("/api/openapi.json")
+    assert response.status_code == 200
+    schema = response.json()
     assert "get" in schema["paths"]["/api/health"]
+    assert schema["components"]["securitySchemes"]["HTTPBearer"]["scheme"] == "bearer"
+    assert schema["paths"]["/api/users/me"]["get"]["security"] == [{"HTTPBearer": []}]
+    assert "security" not in schema["paths"]["/api/users"]["post"]
+    assert "security" not in schema["paths"]["/api/health"]["get"]
+    assert "security" not in schema["paths"]["/api/auth/login"]["post"]
+    assert schema["paths"]["/api/auth/logout"]["post"]["security"] == [{"HTTPBearer": []}]
+    signup_security = schema["paths"]["/api/auth/signup"]["post"]["security"]
+    assert {} in signup_security and {"HTTPBearer": []} in signup_security
+    assert schema["info"]["version"] == "2.0.0"
+    assert "/api/songs" in schema["paths"]
+    assert "/api/records/me/bests" in schema["paths"]
+    assert (await client.get("/docs")).status_code == 404
+    assert (await client.get("/openapi.json")).status_code == 404
 
 
 @pytest.mark.parametrize("host", ["localhost", "127.0.0.1"])

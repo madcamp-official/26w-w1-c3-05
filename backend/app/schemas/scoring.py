@@ -1,6 +1,6 @@
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.core.constants import Difficulty, Instrument, Judgment, Mode
+from app.core.constants import Difficulty, Instrument, Judgment, JudgmentEvent, Mode
 
 
 class StrictSchema(BaseModel):
@@ -31,11 +31,11 @@ class ScoreCalculationRequest(StrictSchema):
     instrument: Instrument
     difficulty: Difficulty
     chart: ChartMetadata
-    judgments: list[Judgment] = Field(min_length=1)
+    judgments: list[JudgmentEvent] = Field(min_length=1, max_length=50000)
 
     @field_validator("judgments")
     @classmethod
-    def reject_empty_judgments(cls, value: list[Judgment]) -> list[Judgment]:
+    def reject_empty_judgments(cls, value: list[JudgmentEvent]) -> list[JudgmentEvent]:
         if not value:
             raise ValueError("judgments must not be empty")
         return value
@@ -43,10 +43,10 @@ class ScoreCalculationRequest(StrictSchema):
     @field_validator("judgments")
     @classmethod
     def validate_judgment_count_against_chart(
-        cls, value: list[Judgment], info
-    ) -> list[Judgment]:
+        cls, value: list[JudgmentEvent], info
+    ) -> list[JudgmentEvent]:
         chart = info.data.get("chart")
-        if chart is not None and len(value) > chart.total_notes:
+        if chart is not None and sum(j != "EXTRA" for j in value) > chart.total_notes:
             raise ValueError("judgment count exceeds the chart note count")
         return value
 
@@ -73,6 +73,7 @@ class ScoreCalculationResult(BaseModel):
     grade: str
     max_combo: int
     final_gauge: int
+    extra_hits: int = 0
     judged_count: int
     total_notes: int
     counts: JudgmentCounts
