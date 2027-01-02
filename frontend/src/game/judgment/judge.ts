@@ -1,5 +1,5 @@
 import type { Note, NoteKey } from "../score/types";
-import { type Judgment, type JudgmentEvent, type Rules, GAUGE_DELTA, START_GAUGE, WEIGHT } from "./rules";
+import { type Feat, type Judgment, type JudgmentEvent, type Rules, GAUGE_DELTA, START_GAUGE, WEIGHT } from "./rules";
 
 export type Hit = { judgment: Judgment; index: number; offset: number } | { judgment: "EXTRA" };
 
@@ -30,6 +30,21 @@ export class Judge {
 
   get done() {
     return this.judgments.length - this.extraHits === this.notes.length;
+  }
+
+  /** 끝까지 마쳤고 WRONG, MISS, 박자 밖 입력이 하나도 없다. API 명세의 is_max_combo */
+  get isMaxCombo() {
+    return this.done && !this.over && this.counts.WRONG + this.counts.MISS + this.extraHits === 0;
+  }
+
+  /** MAX COMBO이면서 모든 음표가 PERFECT. API 명세의 is_perfect_play */
+  get isPerfectPlay() {
+    return this.isMaxCombo && this.counts.PERFECT === this.notes.length;
+  }
+
+  /** 둘 다 되면 PERFECT PLAY 하나만 */
+  get feat(): Feat | null {
+    return this.isPerfectPlay ? "perfect" : this.isMaxCombo ? "max" : null;
   }
 
   /** 100,000점 만점. 마지막에 한 번만 반올림한다 */

@@ -22,6 +22,13 @@ export const RULES: Record<Difficulty, Rules> = {
   },
 };
 
+/** 완주한 판에만 붙는 기록. max는 MAX COMBO, perfect는 PERFECT PLAY */
+export type Feat = "max" | "perfect";
+export const FEATS: Record<Feat, { name: string; line: string }> = {
+  max: { name: "MAX COMBO", line: "모든 음을 끊김 없이 연주했습니다" },
+  perfect: { name: "PERFECT PLAY", line: "완벽한 연주였습니다" },
+};
+
 /** 모든 난이도 공통 인내심 규칙. */
 export const GAUGE_DELTA = { PERFECT: 2, GREAT: 1, GOOD: 0, WRONG: -8, MISS: -10, EXTRA: -2 } as const;
 export const START_GAUGE = 70;

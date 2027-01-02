@@ -1,4 +1,5 @@
 import { APPLAUSE, type Grade } from "../curtain";
+import type { Feat } from "../judgment/rules";
 import type { Note } from "../score/types";
 import { pitchToHz } from "./pitch";
 import { SOUNDS, type Sound, sampleOf } from "./violinSamples";
@@ -38,6 +39,22 @@ const VIBRATO = { rate: 5.5, depth: 0.004, delay: 0.25 };
 
 /** 음이 끝난 뒤 사라지는 시간 상수(초). 길면 도·시처럼 반음 차이인 앞뒤 음이 겹쳐 탁하게 들린다 */
 const RELEASE = 0.025;
+
+/** MAX COMBO·PERFECT PLAY 자막과 함께 나는 종소리. [음, 시작(초), 크기]. 녹음 없이 여기서 만든다 */
+const CHIMES: Record<Feat, [string, number, number][]> = {
+  max: [["G5", 0, 0.8], ["C6", 0.14, 0.9], ["E6", 0.28, 1]],
+  perfect: [
+    ["C5", 0, 0.7], ["E5", 0.1, 0.7], ["G5", 0.2, 0.8], ["C6", 0.3, 0.8], ["E6", 0.4, 0.9], ["G6", 0.5, 0.9],
+    ["C6", 0.8, 0.7], ["E6", 0.8, 0.7], ["G6", 0.8, 0.7], ["C7", 0.8, 0.6],
+  ],
+};
+/** 종의 배음. [기본음의 몇 배, 크기, 사라지는 시간(초)] */
+const BELL = [
+  [1, 1, 1.6],
+  [2.76, 0.35, 0.7],
+  [5.4, 0.12, 0.3],
+] as const;
+const CHIME_GAIN = 0.16;
 
 type Tracks = { backing: AudioBuffer } & Record<Sound, AudioBuffer>;
 
@@ -248,6 +265,31 @@ export class ViolinSynth {
       this.playing.add(source);
       source.onended = () => this.playing.delete(source);
     });
+  }
+
+  /** MAX COMBO·PERFECT PLAY 효과음. stop이 불리면 함께 끊긴다 */
+  async fanfare(feat: Feat) {
+    const session = this.session;
+    const { ctx } = this.ensure();
+    await ctx.resume();
+    if (session !== this.session) return;
+    const start = ctx.currentTime + 0.15;
+    for (const [pitch, delay, level] of CHIMES[feat]) {
+      for (const [ratio, part, decay] of BELL) {
+        const at = start + delay;
+        const osc = ctx.createOscillator();
+        osc.frequency.value = pitchToHz(pitch) * ratio;
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0, at);
+        gain.gain.linearRampToValueAtTime(CHIME_GAIN * level * part, at + 0.005);
+        gain.gain.exponentialRampToValueAtTime(0.001, at + decay);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(at);
+        osc.stop(at + decay);
+        this.playing.add(osc);
+        osc.onended = () => this.playing.delete(osc);
+      }
+    }
   }
 
   private clip(url: string) {
