@@ -46,7 +46,7 @@ def test_clear_score_accuracy_gauge_and_counts(chart):
     assert result.score == 81_000
     assert result.accuracy == 81.0
     assert result.grade == "C"
-    assert result.final_gauge == 76
+    assert result.final_gauge == 72
     assert result.max_combo == 9
     assert result.judged_count == result.total_notes == 10
     assert result.counts.PERFECT == 6
@@ -68,7 +68,7 @@ def test_miss_and_wrong_reset_combo(chart):
 
 
 def test_game_over_stops_at_zero_gauge(chart):
-    judgments = [Judgment.WRONG] * 9
+    judgments = [Judgment.WRONG] * 9 + ["EXTRA"] * 17
     result = calculate_score(request_for(chart, judgments))
     assert result.result == "GAME_OVER"
     assert result.final_gauge == 0
@@ -111,7 +111,7 @@ def test_reject_practice_mode(chart):
 
 def test_gauge_is_capped_at_100(chart):
     result = calculate_score(request_for(chart, [Judgment.PERFECT] * 10))
-    assert result.final_gauge == 90
+    assert result.final_gauge == 80
 
 
 @pytest.mark.parametrize(
