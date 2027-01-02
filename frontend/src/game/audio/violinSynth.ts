@@ -7,7 +7,7 @@ export type Backing = { pitch: string; time: number; duration: number; gain: num
 /** 다른 악기들의 합주. 악보 0초에서 시작하고, 만드는 법은 scripts/make_backing.py */
 const BACKING_URL = "/audio/canon/backing.mp3";
 /** 내 바이올린이 앞에 들리도록 합주는 낮춰 둔다 */
-const BACKING_GAIN = 0.42;
+const BACKING_GAIN = 0.53;
 /** 대신 연주해 주는 음의 크기. 내가 치는 음(1)보다 조금 작고, 낮춰 둔 합주보다는 앞에 들린다 */
 const AUTO_GAIN = 0.7;
 /** 틀린 키를 쳤을 때. 그 키의 음과 살짝 어긋난 음을 짧게 겹쳐 거슬리게 만든다. 반음 단위와 크기 */
