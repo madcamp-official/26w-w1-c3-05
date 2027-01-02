@@ -10,10 +10,14 @@ export type Backing = { pitch: string; time: number; duration: number; gain: num
 
 /** 다른 악기들의 합주. 악보 0초에서 시작하고, 만드는 법은 scripts/make_backing.py */
 const BACKING_URL = "/audio/canon/backing.mp3";
-/** 내 바이올린이 앞에 들리도록 합주는 낮춰 둔다. 확인용 패널의 100% */
-const BACKING_GAIN = 0.53;
-/** 대신 연주해 주는 음의 크기. 내가 치는 음(1)보다 조금 작고, 낮춰 둔 합주보다는 앞에 들린다. 확인용 패널의 100% */
-const AUTO_GAIN = 0.7;
+/**
+ * 내 악기에 따른 나머지 소리의 크기. 확인용 패널의 100%.
+ * backing은 합주, auto는 대신 연주해 주는 바이올린이다. 내가 치는 악기가 늘 가장 앞에 들려야 한다.
+ */
+const MIX: Record<Instrument, { auto: number; backing: number }> = {
+  violin: { auto: 0.7, backing: 0.53 },
+  timpani: { auto: 0.38, backing: 0.42 },
+};
 /**
  * 연주 중에는 대신 내는 음을 악보보다 이만큼(초) 더 끌어, 다음 음을 치기까지의 틈을 메운다.
  * 다음 음을 치면 바로 끊는다. 다만 막 시작한 음이 사라지지 않게 AUTO_MIN초는 낸다.
@@ -42,8 +46,13 @@ const VIBRATO = { rate: 5.5, depth: 0.004, delay: 0.25 };
 /** 음이 끝난 뒤 사라지는 시간 상수(초). 길면 도·시처럼 반음 차이인 앞뒤 음이 겹쳐 탁하게 들린다 */
 const RELEASE = 0.025;
 
-/** 팀파니 한 번의 크기. 합주보다 앞에 들리되 바이올린 선율을 덮지 않게 한다 */
-const TIMPANI_GAIN = 3.6;
+/**
+ * 팀파니는 소리가 100Hz 근처에 몰려 있어 노트북 스피커에서는 거의 안 들린다.
+ * 배음이 있는 중음을 키우고(mid) 둥글게 눌러(drive) 작은 스피커에서도 들리게 한다. ceiling은 가장 클 때의 크기다.
+ */
+const TIMPANI_TONE = { mid: { hz: 420, q: 0.6, db: 6 }, drive: 2.1, ceiling: 0.66 };
+/** 누르기 전에 받아들이는 가장 큰 입력 */
+const DRIVE_RANGE = 3;
 /** 같은 북을 다시 치거나 롤이 끝날 때 앞 울림이 사라지는 시간 상수(초) */
 const TIMPANI_DAMP = 0.05;
 /** 롤의 세기. [시작, 끝] */
@@ -61,8 +70,9 @@ type Tracks = { backing: AudioBuffer; timpani: AudioBuffer } & Record<Sound, Aud
 export class ViolinSynth {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
-  /** 내가 치는 악기. 바이올린이 아니면 선율은 끊지 않고 끝까지 대신 연주한다 */
-  instrument: Instrument = "violin";
+  /** 팀파니 소리를 다듬는 길의 입구 */
+  private drumBus: AudioNode | null = null;
+  private mine: Instrument = "violin";
   /** 바이올린 소리. 바꾸면 다음 음부터 적용된다 */
   sound: Sound = "soft";
   private playing = new Set<AudioScheduledSourceNode>();
@@ -82,6 +92,16 @@ export class ViolinSynth {
   private backingBus: GainNode | null = null;
   private volume = { auto: 1, backing: 1 };
 
+  /** 내가 치는 악기. 바이올린이 아니면 선율은 끊지 않고 끝까지 대신 연주한다 */
+  get instrument() {
+    return this.mine;
+  }
+  set instrument(instrument: Instrument) {
+    this.mine = instrument;
+    this.mix("auto");
+    this.mix("backing");
+  }
+
   private ensure() {
     if (!this.ctx) {
       this.ctx = new AudioContext();
@@ -89,11 +109,12 @@ export class ViolinSynth {
       this.master.gain.value = 0.25;
       this.master.connect(this.ctx.destination);
       this.autoBus = this.ctx.createGain();
-      this.autoBus.gain.value = AUTO_GAIN * this.volume.auto;
+      this.autoBus.gain.value = MIX[this.mine].auto * this.volume.auto;
       this.autoBus.connect(this.master);
       this.backingBus = this.ctx.createGain();
-      this.backingBus.gain.value = BACKING_GAIN * this.volume.backing;
+      this.backingBus.gain.value = MIX[this.mine].backing * this.volume.backing;
       this.backingBus.connect(this.ctx.destination);
+      this.drumBus = drumTone(this.ctx);
     }
     return { ctx: this.ctx, master: this.master! };
   }
@@ -101,8 +122,12 @@ export class ViolinSynth {
   /** 자동 연주나 합주의 음량. 1이 기본값이다 */
   setVolume(part: "auto" | "backing", ratio: number) {
     this.volume[part] = ratio;
+    this.mix(part);
+  }
+
+  private mix(part: "auto" | "backing") {
     const bus = part === "auto" ? this.autoBus : this.backingBus;
-    bus?.gain.setTargetAtTime((part === "auto" ? AUTO_GAIN : BACKING_GAIN) * ratio, this.ctx!.currentTime, 0.02);
+    bus?.gain.setTargetAtTime(MIX[this.mine][part] * this.volume[part], this.ctx!.currentTime, 0.02);
   }
 
   /** 합주와 바이올린 녹음을 받아 둔다. 실패하면 다음에 다시 시도한다 */
@@ -303,7 +328,7 @@ export class ViolinSynth {
     const offset = timpaniOffset(pitch, roll !== undefined);
     if (offset === null) return;
     const { gain, source } = this.drum(tracks, offset, at, 1);
-    const volume = TIMPANI_GAIN * level;
+    const volume = level;
     if (roll) {
       const [from, to] = ROLL_SWELL[roll];
       gain.gain.setValueAtTime(volume * from, at);
@@ -326,7 +351,7 @@ export class ViolinSynth {
     const t = this.ctx!.currentTime;
     for (const shift of [-0.6, 0.9]) {
       const { gain, source } = this.drum(tracks, timpaniOffset(pitch)!, t, 2 ** (shift / 12));
-      gain.gain.setValueAtTime(TIMPANI_GAIN * 0.6, t);
+      gain.gain.setValueAtTime(0.6, t);
       gain.gain.setTargetAtTime(0, t + 0.08, 0.05);
       source.stop(t + 0.6);
     }
@@ -336,18 +361,18 @@ export class ViolinSynth {
   private rim(tracks: Tracks) {
     const t = this.ctx!.currentTime;
     const { gain, source } = this.drum(tracks, timpaniOffset("F3")!, t, 4.5);
-    gain.gain.setValueAtTime(TIMPANI_GAIN * 0.5, t);
+    gain.gain.setValueAtTime(0.5, t);
     gain.gain.setTargetAtTime(0, t + 0.01, 0.018);
     source.stop(t + 0.2);
   }
 
   private drum(tracks: Tracks, offset: number, at: number, rate: number) {
-    const { ctx, master } = this.ensure();
+    const { ctx } = this.ensure();
     const source = ctx.createBufferSource();
     source.buffer = tracks.timpani;
     source.playbackRate.value = rate;
     const gain = ctx.createGain();
-    source.connect(gain).connect(master);
+    source.connect(gain).connect(this.drumBus!);
     source.start(at, offset);
     this.playing.add(source);
     source.onended = () => this.playing.delete(source);
@@ -403,4 +428,20 @@ export class ViolinSynth {
     }
     return gain;
   }
+}
+
+/** 팀파니의 중음을 키우고 큰 소리를 둥글게 누른다. 지연이 없는 방법만 쓴다 */
+function drumTone(ctx: AudioContext): AudioNode {
+  const { mid, drive, ceiling } = TIMPANI_TONE;
+  const body = ctx.createBiquadFilter();
+  body.type = "peaking";
+  body.frequency.value = mid.hz;
+  body.Q.value = mid.q;
+  body.gain.value = mid.db;
+  const fit = ctx.createGain();
+  fit.gain.value = 1 / DRIVE_RANGE;
+  const press = ctx.createWaveShaper();
+  press.curve = Float32Array.from({ length: 2049 }, (_, i) => ceiling * Math.tanh(drive * DRIVE_RANGE * (i / 1024 - 1)));
+  body.connect(fit).connect(press).connect(ctx.destination);
+  return body;
 }

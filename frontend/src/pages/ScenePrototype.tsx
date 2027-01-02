@@ -12,7 +12,7 @@ import { ViolinSynth } from "../game/audio/violinSynth";
 import { APPLAUSE, type Grade, RESULT_DELAY, starersOf } from "../game/curtain";
 import { INSTRUMENTS, type Instrument } from "../game/instruments";
 import { type Difficulty, RULES, gradeOf } from "../game/judgment/rules";
-import { type Live, Me, Musician } from "../game/scene/Ensemble";
+import { type Live, Me, MyTimpani, Musician } from "../game/scene/Ensemble";
 import { CONDUCTOR, MY_EYE, OTHER_SEATS, violinSeats } from "../game/scene/layout";
 import { Hall } from "../game/scene/props/Hall";
 import { MOOD_LABEL, moodOf } from "../game/scene/rig/gaze";
@@ -137,8 +137,12 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
   /** 내가 연주하는 악기. ?play=timpani 이면 팀파니로 연다 */
   const [instrument, setInstrument] = useState<Instrument>(query.get("play") === "timpani" ? "timpani" : "violin");
   const { keys, clef } = INSTRUMENTS[instrument];
-  const live = useRef<Live>({ songTime: null, gauge, glanceUntil: -1, clock: 0, manual: null, curtain: null });
-  const seats = useMemo(() => [...violinSeats(violins), ...OTHER_SEATS], [violins]);
+  const live = useRef<Live>({ songTime: null, gauge, glanceUntil: -1, clock: 0, manual: null, hits: [], curtain: null });
+  const seats = useMemo(() => {
+    // 내가 팀파니를 치면 팀파니 단원의 자리는 비운다
+    const others = instrument === "timpani" ? OTHER_SEATS.filter((seat) => seat.role !== "timpani") : OTHER_SEATS;
+    return [...violinSeats(violins), ...others];
+  }, [violins, instrument]);
   const mood = moodOf(gauge);
   const game = usePerformance({ instrument, synth, live, setGauge, practice });
   const { status, board, start, stop, pause, resume, press } = game;
@@ -248,8 +252,7 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
           {seats.map((seat) => (
             <Musician key={seat.id} seat={seat} live={live} />
           ))}
-          {/* 팀파니를 치는 내 모습은 아직 없어서, 바이올린을 든 몸만 숨긴다 */}
-          {instrument === "violin" && <Me live={live} firstPerson={view === "seat"} />}
+          {instrument === "violin" ? <Me live={live} firstPerson={view === "seat"} /> : <MyTimpani live={live} firstPerson={view === "seat"} />}
         </Suspense>
         <CameraRig view={view} />
         <LookUp live={live} active={view === "seat" && !cam} />
@@ -419,7 +422,7 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
             </label>
             <label>
               <span>
-                바이올린 <b>{violins}</b>명 · 전체 단원 <b>{violins + OTHER_SEATS.length - 1}</b>명
+                바이올린 <b>{violins}</b>명 · 전체 단원 <b>{seats.length - 1}</b>명
               </span>
               <input type="range" min={2} max={10} step={2} value={violins} onChange={(e) => setViolins(Number(e.target.value))} />
             </label>

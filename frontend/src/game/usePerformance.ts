@@ -88,6 +88,7 @@ export function usePerformance({ instrument, synth, live, setGauge, practice = f
     setProgress(0);
     live.current.gauge = START_GAUGE;
     live.current.manual = null;
+    live.current.hits = [];
     setGauge(START_GAUGE);
   }, [live, setGauge]);
 
@@ -198,12 +199,17 @@ export function usePerformance({ instrument, synth, live, setGauge, practice = f
     (code: string, delay: number) => {
       const key = keyNoteOf(code, keys);
       if (!key || state.current === "paused" || live.current.gauge <= 0) return;
-      /** 내 손 움직임. 지금은 바이올린만 있다 */
-      const move = (pitch: string, duration: number, fingering = fingeringOf(pitch)) => {
-        if (instrument === "violin") live.current.manual = { fingering, at: live.current.clock, duration };
+      /** 내 손 움직임 */
+      const move = (pitch: string, duration: number, fingering?: Fingering, roll = false) => {
+        const at = live.current.clock;
+        if (instrument === "violin") live.current.manual = { fingering: fingering ?? fingeringOf(pitch), at, duration };
+        else {
+          const drum = keys.findIndex((k) => k.pitch === pitch);
+          live.current.hits = Object.assign([...live.current.hits], { [drum]: { drum, at, duration, roll } });
+        }
       };
       const sound = (pitch: string, duration: number, fingering?: Fingering, touch?: Touch) => {
-        move(pitch, duration, fingering);
+        move(pitch, duration, fingering, touch?.roll !== undefined);
         void synth.tap(pitch, duration, touch);
       };
       const heard = synth.heard;
