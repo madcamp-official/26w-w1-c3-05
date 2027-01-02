@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { type Instrument, type LeaderboardPage, fetchLeaderboard } from "../api/leaderboard";
+import { type LeaderboardPage, fetchLeaderboard } from "../api/leaderboard";
+import { INSTRUMENTS, type Instrument } from "../game/instruments";
 import { type Difficulty, RULES } from "../game/judgment/rules";
 
 const PAGE_SIZE = 10;
-const INSTRUMENTS: Record<Instrument, string> = { violin: "바이올린", flute: "플루트", piano: "피아노", marimba: "마림바" };
 
 type Filter = { difficulty: Difficulty; instrument: Instrument | null; page: number };
 
@@ -54,7 +54,7 @@ export function Ranking({ onBack }: { onBack: () => void }) {
         <div className="ranking-instruments" role="group" aria-label="악기">
           {([null, ...Object.keys(INSTRUMENTS)] as (Instrument | null)[]).map((id) => (
             <button key={id ?? "all"} aria-pressed={filter.instrument === id} onClick={() => setFilter({ ...filter, instrument: id, page: 1 })}>
-              {id ? INSTRUMENTS[id] : "전체 악기"}
+              {id ? INSTRUMENTS[id].label : "전체 악기"}
             </button>
           ))}
         </div>
@@ -86,7 +86,7 @@ export function Ranking({ onBack }: { onBack: () => void }) {
                   <tr key={item.rank} data-top={item.rank <= 3 || undefined}>
                     <td>{item.rank}</td>
                     <th scope="row">{item.nickname}</th>
-                    <td>{INSTRUMENTS[item.instrument]}</td>
+                    <td>{INSTRUMENTS[item.instrument].label}</td>
                     <td>{item.max_combo.toLocaleString()}</td>
                     <td>{item.accuracy.toFixed(1)}%</td>
                     <td>{item.score.toLocaleString()}</td>

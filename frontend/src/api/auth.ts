@@ -15,7 +15,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, method: string, body?: object, token?: string, signal?: AbortSignal): Promise<T> {
+export async function request<T>(path: string, method: string, body?: object, token?: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch("/api" + path, {
     method, signal,
     headers: {

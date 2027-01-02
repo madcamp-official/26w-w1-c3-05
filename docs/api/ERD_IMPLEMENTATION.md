@@ -131,8 +131,9 @@ MAX COMBO는 WRONG/MISS/EXTRA가 모두 0, PERFECT PLAY는 추가로 GREAT/GOOD�
 
 ## 악보 카탈로그와 배포
 
-확정된 악보 메타데이터가 아직 없어 임의의 곡/버전/음표 수를 등록하지 않았다.
-프론트와 합의한 manifest(JSON)를 준비해야 실제 기록을 저장할 수 있다.
+캐논 악보 12개는 `backend/app/data/catalog.json`에 있고 컨테이너가 시작할 때 등록한다.
+0005가 악기 값에 timpani와 percussion을 추가한 뒤에 등록해야 하므로 이 파일은 CHART_CATALOG_PATH로 지정하지 않는다.
+Docker 없이 실행하면 backend에서 `python -m alembic upgrade head` 다음에 `python -m app.services.catalog app/data/catalog.json`을 실행한다.
 아래는 **형식 설명용 예시**이며 운영 데이터가 아니다.
 
 ```json
@@ -148,7 +149,7 @@ MAX COMBO는 WRONG/MISS/EXTRA가 모두 0, PERFECT PLAY는 추가로 GREAT/GOOD�
 
 - 실제 악보 JSON은 프론트의 `public/scores/` 등에 배치하고 manifest에는 정확한 파일 경로와 음표 수를 기록한다. 서버는 manifest만 검증하므로 파일/음표 수 일치 검증은 팀 통합 단계가 필요하다.
 - 로컬: backend에서 `CHART_CATALOG_PATH=/absolute/path/catalog.json python -m alembic upgrade head`, 이어서 `python -m app.services.catalog /absolute/path/catalog.json`. 재등록은 동일 ID/내용일 경우만 허용하며 변경 시 새 chart ID와 version을 추가한다.
-- Docker: 공식 manifest를 이미지 안에 포함하거나 볼륨으로 읽기 가능하게 제공한 뒤 backend 서비스 환경변수 CHART_CATALOG_PATH를 컨테이너 내부 경로로 설정한다. startup은 Alembic → 카탈로그 등록 → API 실행 순서. 기본 compose에는 확정 경로를 설정하지 않았다.
+- Docker: 공식 manifest를 이미지 안에 포함하거나 볼륨으로 읽기 가능하게 제공한 뒤 backend 서비스 환경변수 CHART_CATALOG_PATH를 컨테이너 내부 경로로 설정한다. startup은 Alembic → 카탈로그 등록 → API 실행 순서.
 - 0003 → 0004는 사용자 UUID, 게스트 토큰 해시, 기존 기록과 점수를 보존한다. 기존 중복 닉네임은 첫 등록 기준으로 유지하고 이후 중복만 _2 등 접미사를 붙인다. 기존 EXTRA가 기록되지 않았으므로 과거 기록의 EXTRA 0은 미확인 상태이고 메달을 소급 부여하지 않는다.
 - 기존 기록의 chart_id/악기/난이도/음표 수/점수와 일치하는 manifest가 없다면 마이그레이션을 중단한다. 임의 보정·삭제 금지. 빈 기존 기록 DB는 manifest 없이 업그레이드 가능하지만 /api/songs는 비어 있다.
 - **운영 기록 연동 전** 캠프 VM DB 백업/기존 레코드 확인, 정확한 manifest 준비, 프론트 가입/로그인/결과 저장 API 연동 및 Docker CI 확인이 필요하다. v2 데이터가 있는 경우 lossy downgrade를 막으므로 기존 deploy.py의 SQLite 스냅샷 복구를 사용한다.
