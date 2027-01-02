@@ -1,7 +1,7 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { type RefObject, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Object3D, type PerspectiveCamera, Vector3 } from "three";
+import { MathUtils, Object3D, type PerspectiveCamera, Vector3 } from "three";
 import { FallingNotes } from "../components/FallingNotes";
 import { Hud } from "../components/Hud";
 import { Judgment } from "../components/Judgment";
@@ -9,7 +9,8 @@ import { Result } from "../components/Result";
 import { ScoreSheet } from "../components/ScoreSheet";
 import { SOUNDS, type Sound } from "../game/audio/violinSamples";
 import { ViolinSynth } from "../game/audio/violinSynth";
-import { type Difficulty, RULES } from "../game/judgment/rules";
+import { APPLAUSE, type Grade, RESULT_DELAY, starersOf } from "../game/curtain";
+import { type Difficulty, RULES, gradeOf } from "../game/judgment/rules";
 import { type Live, Me, Musician } from "../game/scene/Ensemble";
 import { CONDUCTOR, MY_EYE, OTHER_SEATS, violinSeats } from "../game/scene/layout";
 import { Hall } from "../game/scene/props/Hall";
@@ -31,6 +32,9 @@ const VIEWS: Record<View, { label: string; at: Vec3; to: Vec3; fov: number }> = 
 // 개발 중 특정 순간을 고정해서 볼 때 쓴다. 예: ?t=3.2&gauge=10&view=top&violins=8
 const query = new URLSearchParams(window.location.search);
 const frozenTime = query.has("t") ? Number(query.get("t")) : null;
+/** ?curtain=S&ct=1.6 은 커튼콜의 1.6초 순간을 고정해서 본다 */
+const queryGrade = query.get("curtain") as Grade | null;
+const frozenCurtain = query.has("ct") ? Number(query.get("ct")) : null;
 const cam = query.get("cam")?.split(",").map(Number);
 const initialView = (query.get("view") ?? "seat") as View;
 
@@ -39,8 +43,36 @@ function Clock({ live, synth }: { live: RefObject<Live>; synth: ViolinSynth }) {
     if (query.has("stats")) document.title = `그리기 ${gl.info.render.calls}회 · 삼각형 ${gl.info.render.triangles}`;
     const now = frozenTime ?? synth.heard;
     live.current.clock += delta;
+    const call = live.current.curtain;
+    if (call && frozenCurtain !== null) call.at = live.current.clock - frozenCurtain;
     live.current.songTime = now === null || now < 0 ? null : now;
   }, -1);
+  return null;
+}
+
+/** 커튼콜 동안 내 자리에서 바라보는 곳. 일어선 객석 */
+const APPLAUDING = { to: [0, 1.75, 9] as Vec3, fov: 48 };
+
+/** 내 자리에서는 연주가 끝나면 고개를 들어 객석을 보고, 커튼콜이 끝나면 되돌린다. */
+function LookUp({ live, active }: { live: RefObject<Live>; active: boolean }) {
+  const k = useRef(0);
+  useFrame(({ camera, controls }, delta) => {
+    const want = live.current.curtain ? 1 : 0;
+    if (!active) {
+      k.current = 0;
+      return;
+    }
+    if (k.current === 0 && want === 0) return;
+    k.current = MathUtils.damp(k.current, want, 2.4, Math.min(delta, 0.05));
+    if (want === 0 && k.current < 0.001) k.current = 0;
+    const seat = VIEWS.seat;
+    const target = (controls as unknown as { target: Vector3; update(): void } | null)?.target;
+    if (!target) return;
+    target.set(...seat.to).lerp(new Vector3(...APPLAUDING.to), k.current);
+    (camera as PerspectiveCamera).fov = MathUtils.lerp(seat.fov, APPLAUDING.fov, k.current);
+    (camera as PerspectiveCamera).updateProjectionMatrix();
+    (controls as unknown as { update(): void }).update();
+  });
   return null;
 }
 
@@ -101,7 +133,7 @@ export function ScenePrototype() {
   const [pressed, setPressed] = useState<string | null>(null);
   /** 연주 화면. 기본은 떨어지는 노트이고 ?mode=sheet 이면 악보로 연다 */
   const [mode, setMode] = useState<"notes" | "sheet">(query.get("mode") === "sheet" ? "sheet" : "notes");
-  const live = useRef<Live>({ songTime: null, gauge, glanceUntil: -1, clock: 0, manual: null });
+  const live = useRef<Live>({ songTime: null, gauge, glanceUntil: -1, clock: 0, manual: null, curtain: null });
   const seats = useMemo(() => [...violinSeats(violins), ...OTHER_SEATS], [violins]);
   const mood = moodOf(gauge);
   const game = usePerformance({ synth, live, setGauge });
@@ -122,6 +154,33 @@ export function ScenePrototype() {
   }, [mood, status, synth, game.stop]);
   useEffect(() => () => synth.stop(), [synth]);
 
+  /** 확인용 패널에서 미리 보는 커튼콜의 등급 */
+  const [preview, setPreview] = useState<Grade | null>(queryGrade && queryGrade in APPLAUSE ? queryGrade : null);
+  /** 커튼콜 중에 결과 창(레인)이 다시 떴는지 */
+  const [revealed, setRevealed] = useState(false);
+  // 곡을 끝까지 마치면 커튼콜. 게임 오버는 중간에 끊긴 공연이라 하지 않는다
+  const called: Grade | null = status === "clear" ? gradeOf(board.score) : status === "idle" ? preview : null;
+  const away = called !== null && !revealed;
+
+  useEffect(() => {
+    if (!called) return;
+    live.current.curtain = { at: live.current.clock, grade: called, starers: starersOf(live.current.gauge, seats) };
+    synth.applaud(called).catch(console.error);
+    const hold = frozenCurtain !== null && frozenCurtain < RESULT_DELAY;
+    const timer = hold ? undefined : window.setTimeout(() => setRevealed(true), RESULT_DELAY * 1000);
+    return () => {
+      window.clearTimeout(timer);
+      live.current.curtain = null;
+      setRevealed(false);
+    };
+    // 커튼콜 중에 단원 수를 바꿔도 처음부터 다시 하지 않는다
+  }, [called, synth]);
+
+  const endPreview = useCallback(() => {
+    setPreview(null);
+    synth.stop();
+  }, [synth]);
+
   const mistake = useCallback(() => {
     void synth.squeak();
     live.current.glanceUntil = live.current.clock + 1.6;
@@ -132,11 +191,20 @@ export function ScenePrototype() {
     // 누른 순간만 쓴다. 떼는 시점은 화면의 키 표시를 끄는 데만 쓰고 소리와 동작에는 영향이 없다
     const down = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // 커튼콜 중에 누른 Space와 ESC는 결과 창을 바로 띄우기만 한다
+      if (away && (e.code === "Space" || e.code === "Escape")) {
+        e.preventDefault();
+        if (!e.repeat) setRevealed(true);
+        return;
+      }
       if (e.code === "Space") {
         e.preventDefault();
         if (e.repeat) return;
         if (status === "paused") resume();
-        else if (status !== "playing") start();
+        else if (status !== "playing") {
+          setPreview(null);
+          start();
+        }
         return;
       }
       if (e.code === "Escape") {
@@ -162,7 +230,7 @@ export function ScenePrototype() {
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", blur);
     };
-  }, [status, start, stop, pause, resume, press]);
+  }, [status, away, start, stop, pause, resume, press]);
 
   return (
     <main className="proto">
@@ -171,7 +239,7 @@ export function ScenePrototype() {
         <fog attach="fog" args={["#1a090b", 9, 34]} />
         <Lights />
         <Clock live={live} synth={synth} />
-        <Hall />
+        <Hall live={live} />
         <Suspense fallback={null}>
           {seats.map((seat) => (
             <Musician key={seat.id} seat={seat} live={live} />
@@ -179,6 +247,7 @@ export function ScenePrototype() {
           <Me live={live} firstPerson={view === "seat"} />
         </Suspense>
         <CameraRig view={view} />
+        <LookUp live={live} active={view === "seat" && !cam} />
       </Canvas>
 
       <Hud
@@ -192,7 +261,7 @@ export function ScenePrototype() {
         onResume={resume}
       />
 
-      <section className={mode === "notes" ? "sheet lanes" : "sheet"} aria-label={mode === "notes" ? "연주 레인" : "악보"}>
+      <section className={`sheet${mode === "notes" ? " lanes" : ""}${away ? " away" : ""}`} inert={away} aria-label={mode === "notes" ? "연주 레인" : "악보"}>
         <header>
           <b>Canon In D</b>
           <span>Johann Pachelbel</span>
@@ -222,6 +291,7 @@ export function ScenePrototype() {
               className="primary"
               onClick={(e) => {
                 e.currentTarget.blur();
+                setPreview(null);
                 start();
               }}
             >
@@ -230,6 +300,7 @@ export function ScenePrototype() {
             <button
               onClick={(e) => {
                 e.currentTarget.blur();
+                setPreview(null);
                 if (status === "listening") stop();
                 else game.listen();
               }}
@@ -298,7 +369,7 @@ export function ScenePrototype() {
           </footer>
         )}
         <Judgment countdown={game.countdown} last={board.last} />
-        {(status === "over" || status === "clear") && <Result board={board} over={status === "over"} onRetry={start} onClose={stop} />}
+        {(status === "over" || (status === "clear" && revealed)) && <Result board={board} over={status === "over"} onRetry={start} onClose={stop} />}
       </section>
 
       <aside className="panel">
@@ -390,6 +461,26 @@ export function ScenePrototype() {
                 />
               </label>
             ))}
+            <div className="curtain">
+              <span>커튼콜 미리 보기 (인내심 값에 따라 돌아보는 단원이 달라져요)</span>
+              <div className="steps">
+                {(Object.keys(APPLAUSE) as Grade[]).map((g) => (
+                  <button
+                    key={g}
+                    disabled={status !== "idle"}
+                    aria-pressed={preview === g}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      endPreview();
+                      // 같은 등급을 다시 눌러도 처음부터 보여 준다
+                      if (preview !== g) window.setTimeout(() => setPreview(g));
+                    }}
+                  >
+                    {g}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="views">
               {(Object.keys(VIEWS) as View[]).map((v) => (
                 <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>
@@ -402,7 +493,7 @@ export function ScenePrototype() {
       </aside>
 
       {/* 노트 화면에는 레인 아래에 키가 적혀 있다 */}
-      <ul className="keys" hidden={mode === "notes"}>
+      <ul className="keys" hidden={mode === "notes" || away}>
         {KEY_NOTES.map((k) => (
           <li key={k.key} className={pressed === k.key ? "on" : ""}>
             <b>{k.key}</b>

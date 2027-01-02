@@ -1,3 +1,4 @@
+import { APPLAUSE, type Grade } from "../curtain";
 import type { Note } from "../score/types";
 import { pitchToHz } from "./pitch";
 import { SOUNDS, type Sound, sampleOf } from "./violinSamples";
@@ -211,6 +212,42 @@ export class ViolinSynth {
     const voices = SOUR.map((v) => this.note(tracks, pitch, t, SOUR_LENGTH, v));
     this.tapped = voices[0];
     // 다음 음을 치면 어긋난 쪽도 끊겨야 해서 스스로 짧게 끝나게 둔다
+  }
+
+  private applause = new Map<string, Promise<AudioBuffer>>();
+
+  /** 연주가 끝난 뒤의 박수와 함성. stop이 불리면 함께 끊긴다 */
+  async applaud(grade: Grade) {
+    const session = this.session;
+    const { ctx } = this.ensure();
+    const { sounds } = APPLAUSE[grade];
+    const buffers = await Promise.all(sounds.map((s) => this.clip(`/audio/applause/${s.name}.mp3`)));
+    await ctx.resume();
+    if (session !== this.session) return;
+    const t = ctx.currentTime;
+    sounds.forEach(({ gain, at }, i) => {
+      const source = ctx.createBufferSource();
+      source.buffer = buffers[i];
+      const level = ctx.createGain();
+      level.gain.value = gain;
+      source.connect(level).connect(ctx.destination);
+      source.start(t + at);
+      this.playing.add(source);
+      source.onended = () => this.playing.delete(source);
+    });
+  }
+
+  private clip(url: string) {
+    let clip = this.applause.get(url);
+    if (!clip) {
+      clip = fetch(url).then(async (response) => {
+        if (!response.ok) throw new Error(`음원을 받지 못했어요: ${url} (${response.status})`);
+        return this.ensure().ctx.decodeAudioData(await response.arrayBuffer());
+      });
+      clip.catch(() => this.applause.delete(url));
+      this.applause.set(url, clip);
+    }
+    return clip;
   }
 
   /** 놓친 음이나 박자 밖 입력의 삑 소리. 지금 바이올린의 높은 음을 확 꺾어 낸다. 자주 들릴 수 있어 짧고 작게 */

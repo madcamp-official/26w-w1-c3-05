@@ -1,7 +1,8 @@
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
-import { type RefObject, useEffect, useMemo } from "react";
-import { Vector3 } from "three";
+import { type RefObject, useEffect, useMemo, useRef } from "react";
+import { type Group, MathUtils, Vector3 } from "three";
+import { type Grade, bowTiming } from "../curtain";
 import { BPM, originalChart } from "../score/canonInC";
 import { MY_EYE, MY_HOLD, MY_LOOK, MY_BODY, type Seat } from "./layout";
 import { createMarimba, createPiano, createTimpani } from "./props/instrumentBlockout";
@@ -13,7 +14,15 @@ import { ViolinPlayer } from "./rig/ViolinPlayer";
 export const MODEL = { man: "/models/musician-man.glb", woman: "/models/musician-woman.glb" } as const;
 
 /** useFrame에서 매 프레임 읽는 값. React 상태로 두면 프레임마다 다시 렌더링된다. */
-export type Live = Pick<PlayerInput, "songTime" | "clock" | "gauge" | "glanceUntil" | "manual">;
+export type Live = Pick<PlayerInput, "songTime" | "clock" | "gauge" | "glanceUntil" | "manual"> & {
+  /** 커튼콜 중이면 시작 시각(clock 기준), 객석 반응의 등급, 나를 돌아볼 단원 */
+  curtain: { at: number; grade: Grade; starers: Set<string> } | null;
+};
+
+/** 돌아보는 단원은 객석 쪽에서 내 쪽으로 이만큼(도) 몸을 덜 돌린다. 나머지는 목으로 돌린다 */
+const STARE_TURN = 55;
+/** 의자에서 일어설 때 앞으로 나오는 거리(m). 의자에 다리가 박히지 않게 한다 */
+const STEP_OUT = 0.3;
 
 const INSTRUMENT = { piano: createPiano, marimba: createMarimba, timpani: createTimpani } as const;
 
@@ -25,14 +34,35 @@ export function Musician({ seat, live }: { seat: Seat; live: RefObject<Live> }) 
   );
   const instrument = useMemo(() => (seat.role in INSTRUMENT ? INSTRUMENT[seat.role as keyof typeof INSTRUMENT]() : null), [seat.role]);
   const watcher = useMemo(() => new Vector3(...MY_EYE), []);
+  const body = useRef<Group>(null);
   useFrame((_, delta) => {
     const s = live.current;
-    player.update({ ...s, dt: Math.min(delta, 0.05), bpm: BPM, watcher });
+    const call = s.curtain;
+    player.update({ ...s, songTime: call ? null : s.songTime, dt: Math.min(delta, 0.05), bpm: BPM, watcher });
+    const group = body.current!;
+    if (!call) {
+      group.rotation.y = 0;
+      group.position.set(0, 0, 0);
+      return;
+    }
+    const { rise, lean } = bowTiming(s.clock - call.at);
+    const stare = call.starers.has(seat.id);
+    // 객석(+Z)을 향해 돌아선다. 나는 객석 반대편이라, 돌아보는 단원은 내 쪽 어깨를 열어 둔다
+    const side = seat.position[0] >= MY_EYE[0] ? -1 : 1;
+    const facing = stare ? side * -STARE_TURN : 0;
+    const turn = MathUtils.euclideanModulo(facing - seat.yaw + 180, 360) - 180;
+    group.rotation.y = MathUtils.degToRad(turn) * rise;
+    const step = seated ? STEP_OUT * rise : 0;
+    group.position.set(0, 0, step);
+    group.updateWorldMatrix(true, true);
+    player.takeBow({ rise, lean, stare }, watcher);
   });
   const seated = seat.role === "violin" || seat.role === "flute";
   return (
     <group position={seat.position} rotation-y={(seat.yaw * Math.PI) / 180}>
-      <primitive object={player.object} />
+      <group ref={body}>
+        <primitive object={player.object} />
+      </group>
       {instrument && <primitive object={instrument} />}
       {seated && <Chair />}
       {seated && <MusicStand position={[0.1, 0, 0.92]} rotation={[0, 0.1, 0]} height={0.78} />}
@@ -48,9 +78,16 @@ export function Me({ live, firstPerson }: { live: RefObject<Live>; firstPerson: 
   const watcher = useMemo(() => new Vector3(...MY_EYE), []);
   useEffect(() => player.setFirstPerson(firstPerson), [player, firstPerson]);
   // 카메라 움직임보다 먼저 갱신해야 한 프레임 밀리지 않는다
-  useFrame((_, delta) => player.update({ ...live.current, dt: Math.min(delta, 0.05), bpm: BPM, watcher }));
+  const body = useRef<Group>(null);
+  useFrame((_, delta) => {
+    const call = live.current.curtain;
+    player.update({ ...live.current, rest: call !== null, dt: Math.min(delta, 0.05), bpm: BPM, watcher });
+    // 내 자리 시점에서는 커튼콜 때 악기를 화면 아래로 내려서 객석이 보이게 한다
+    const down = call && firstPerson ? bowTiming(live.current.clock - call.at).rise : 0;
+    body.current!.position.y = MY_BODY[1] - 0.9 * down;
+  });
   return (
-    <group position={MY_BODY}>
+    <group ref={body} position={MY_BODY}>
       <primitive object={player.object} />
     </group>
   );

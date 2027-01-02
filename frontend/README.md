@@ -22,6 +22,7 @@ npm run build
 - 누른 순간만 판정하고, 음 길이는 악보를 따른다. 곡 밖에서 치면 가운데 옥타브가 난다.
 - 쉬움·보통은 8분음표 자리만 친다. 원본의 16분음표 쌍은 앞 음을 치면 뒤 음이 조금 작은 소리로 자동 연주된다. 어려움은 원본 악보를 모두 친다.
 - 판정 범위, 인내심 증감, 점수, 등급은 `src/game/judgment/rules.ts`에 모여 있고 `docs/planning/기능명세서.md`를 따른다.
+- 곡을 끝까지 마치면 커튼콜이다. 레인 판이 잠깐 내려가고 단원이 일어나 객석에 인사하며, 2.6초 뒤 결과가 뜬다(Space나 ESC로 바로 띄울 수 있다). 박수와 함성, 일어서는 관객 수는 등급에 따라 다르고, 인내심이 낮을수록 나를 돌아보며 인사하는 단원이 많다. 게임 오버 때는 하지 않는다. 확인용 패널에서 등급별로 미리 볼 수 있다.
 - 서버 저장은 아직 연결하지 않았다. 보낼 판정 배열은 `Judge.judgments`에 쌓인다.
 
 ## 3D 코드 구조
@@ -38,6 +39,8 @@ npm run build
 | `scripts/make_backing.py` | 위 합주를 다시 만드는 스크립트 |
 | `src/game/judgment/` | 판정과 점수 계산. 화면이나 소리와 분리돼 있다 |
 | `src/game/usePerformance.ts` | 시작, 키 입력, 일시정지, 종료 흐름 |
+| `src/game/curtain.ts`, `src/game/scene/rig/takeBow.ts` | 커튼콜의 등급별 반응과 시간표, 단원의 인사 자세 |
+| `public/audio/applause/`, `scripts/make_applause.py` | 박수와 함성(CC0). 출처는 폴더의 `SOURCE.md` |
 | `src/components/ScoreSheet.tsx` | VexFlow로 그리는 두 줄 악보와 판정선 |
 | `src/components/Hud.tsx` | 공연 중 상단 표시: 점수와 콤보, 인내심 게이지, 곡 진행률, 일시정지 |
 | `src/game/scene/rig/ViolinPlayer.ts` | 바이올린 연주 동작. 단원은 악보로, 나(`self`)는 키 입력으로 움직인다. 다른 악기는 이 파일처럼 하나씩 추가한다 |

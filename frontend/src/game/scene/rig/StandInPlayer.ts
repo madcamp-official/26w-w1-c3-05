@@ -4,6 +4,7 @@ import { damp, handBasis, setWorldQuat, shareTwist, smoothstep, solveTwoBone, wo
 import { moodOf } from "./gaze";
 import type { Look } from "./appearance";
 import { FINGERS, MusicianRig, type Side } from "./MusicianRig";
+import { type Bow, holdIn, takeBow } from "./takeBow";
 import { GazeControl, type PlayerInput, swayBody } from "./posture";
 
 export type StandInRole = "flute" | "piano" | "marimba" | "timpani" | "conductor";
@@ -119,6 +120,16 @@ export class StandInPlayer {
     }
     if (role === "conductor") this.object.add((this.sticks.R = createBaton()));
     if (role === "flute") this.object.add((this.flute = createFlute()));
+  }
+
+  /** 일어서서 인사한다. update 바로 뒤에 부른다. 채와 지휘봉, 플루트는 손에 든 채로 내린다 */
+  takeBow(bow: Bow, watcher: Vector3) {
+    const sticks = Object.entries(this.sticks) as [Side, Group][];
+    const props = [...sticks.map(([, stick]) => stick), ...(this.flute ? [this.flute] : [])];
+    takeBow(this.rig, this.object, bow, watcher, this.gaze, props, () => {
+      for (const [side, stick] of sticks) holdIn(this.rig, this.object, stick, side, v(0, 0, 1), v(0, -1, 0.3), 0);
+      if (this.flute) holdIn(this.rig, this.object, this.flute, "R", v(0, 0, 1), v(0.1, -1, 0.2), 0);
+    });
   }
 
   update(input: PlayerInput) {
