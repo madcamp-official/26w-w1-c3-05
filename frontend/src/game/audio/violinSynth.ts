@@ -1,17 +1,24 @@
 import { APPLAUSE, type Grade } from "../curtain";
+import type { Instrument } from "../instruments";
 import type { Feat } from "../judgment/rules";
+import type { ChartNote } from "../score/canonInC";
 import type { Note } from "../score/types";
 import { pitchToHz } from "./pitch";
+import { TIMPANI_URL, timpaniOffset } from "./timpaniSamples";
 import { SOUNDS, type Sound, sampleOf } from "./violinSamples";
 
 export type Backing = { pitch: string; time: number; duration: number; gain: number; type: OscillatorType };
 
 /** 다른 악기들의 합주. 악보 0초에서 시작하고, 만드는 법은 scripts/make_backing.py */
 const BACKING_URL = "/audio/canon/backing.mp3";
-/** 내 바이올린이 앞에 들리도록 합주는 낮춰 둔다. 확인용 패널의 100% */
-const BACKING_GAIN = 0.53;
-/** 대신 연주해 주는 음의 크기. 내가 치는 음(1)보다 조금 작고, 낮춰 둔 합주보다는 앞에 들린다. 확인용 패널의 100% */
-const AUTO_GAIN = 0.7;
+/**
+ * 내 악기에 따른 나머지 소리의 크기. 확인용 패널의 100%.
+ * backing은 합주, auto는 대신 연주해 주는 바이올린이다. 내가 치는 악기가 늘 가장 앞에 들려야 한다.
+ */
+const MIX: Record<Instrument, { auto: number; backing: number }> = {
+  violin: { auto: 0.7, backing: 0.53 },
+  timpani: { auto: 0.38, backing: 0.42 },
+};
 /**
  * 연주 중에는 대신 내는 음을 악보보다 이만큼(초) 더 끌어, 다음 음을 치기까지의 틈을 메운다.
  * 다음 음을 치면 바로 끊는다. 다만 막 시작한 음이 사라지지 않게 AUTO_MIN초는 낸다.
@@ -56,15 +63,33 @@ const BELL = [
 ] as const;
 const CHIME_GAIN = 0.16;
 
-type Tracks = { backing: AudioBuffer } & Record<Sound, AudioBuffer>;
+/**
+ * 팀파니는 소리가 100Hz 근처에 몰려 있어 노트북 스피커에서는 거의 안 들린다.
+ * 배음이 있는 중음을 키우고(mid) 둥글게 눌러(drive) 작은 스피커에서도 들리게 한다. ceiling은 가장 클 때의 크기다.
+ */
+const TIMPANI_TONE = { mid: { hz: 420, q: 0.6, db: 6 }, drive: 2.1, ceiling: 0.66 };
+/** 누르기 전에 받아들이는 가장 큰 입력 */
+const DRIVE_RANGE = 3;
+/** 같은 북을 다시 치거나 롤이 끝날 때 앞 울림이 사라지는 시간 상수(초) */
+const TIMPANI_DAMP = 0.05;
+/** 롤의 세기. [시작, 끝] */
+const ROLL_SWELL = { cresc: [0.35, 1.3], dim: [0.9, 0.15] } as const;
+
+/** 음 하나를 치는 방법. level과 roll은 팀파니, hold는 바이올린에서 쓴다 */
+export type Touch = Pick<ChartNote, "level" | "roll"> & { hold?: number };
+
+type Tracks = { backing: AudioBuffer; timpani: AudioBuffer } & Record<Sound, AudioBuffer>;
 
 /**
- * 합주 녹음을 재생하고, 바이올린은 녹음에서 뽑은 음을 하나씩 낸다.
+ * 합주 녹음을 재생하고, 바이올린과 팀파니는 녹음에서 뽑은 음을 하나씩 낸다.
  * 시간 기준은 AudioContext.currentTime 하나만 쓴다.
  */
 export class ViolinSynth {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  /** 팀파니 소리를 다듬는 길의 입구 */
+  private drumBus: AudioNode | null = null;
+  private mine: Instrument = "violin";
   /** 바이올린 소리. 바꾸면 다음 음부터 적용된다 */
   sound: Sound = "soft";
   private playing = new Set<AudioScheduledSourceNode>();
@@ -84,6 +109,16 @@ export class ViolinSynth {
   private backingBus: GainNode | null = null;
   private volume = { auto: 1, backing: 1 };
 
+  /** 내가 치는 악기. 바이올린이 아니면 선율은 끊지 않고 끝까지 대신 연주한다 */
+  get instrument() {
+    return this.mine;
+  }
+  set instrument(instrument: Instrument) {
+    this.mine = instrument;
+    this.mix("auto");
+    this.mix("backing");
+  }
+
   private ensure() {
     if (!this.ctx) {
       this.ctx = new AudioContext();
@@ -91,11 +126,12 @@ export class ViolinSynth {
       this.master.gain.value = 0.25;
       this.master.connect(this.ctx.destination);
       this.autoBus = this.ctx.createGain();
-      this.autoBus.gain.value = AUTO_GAIN * this.volume.auto;
+      this.autoBus.gain.value = MIX[this.mine].auto * this.volume.auto;
       this.autoBus.connect(this.master);
       this.backingBus = this.ctx.createGain();
-      this.backingBus.gain.value = BACKING_GAIN * this.volume.backing;
+      this.backingBus.gain.value = MIX[this.mine].backing * this.volume.backing;
       this.backingBus.connect(this.ctx.destination);
+      this.drumBus = drumTone(this.ctx);
     }
     return { ctx: this.ctx, master: this.master! };
   }
@@ -103,8 +139,12 @@ export class ViolinSynth {
   /** 자동 연주나 합주의 음량. 1이 기본값이다 */
   setVolume(part: "auto" | "backing", ratio: number) {
     this.volume[part] = ratio;
+    this.mix(part);
+  }
+
+  private mix(part: "auto" | "backing") {
     const bus = part === "auto" ? this.autoBus : this.backingBus;
-    bus?.gain.setTargetAtTime((part === "auto" ? AUTO_GAIN : BACKING_GAIN) * ratio, this.ctx!.currentTime, 0.02);
+    bus?.gain.setTargetAtTime(MIX[this.mine][part] * this.volume[part], this.ctx!.currentTime, 0.02);
   }
 
   /** 합주와 바이올린 녹음을 받아 둔다. 실패하면 다음에 다시 시도한다 */
@@ -117,14 +157,14 @@ export class ViolinSynth {
   }
 
   private async decode(): Promise<Tracks> {
-    const [backing, soft, cc0, team] = await Promise.all(
-      [BACKING_URL, SOUNDS.soft.url, SOUNDS.cc0.url, SOUNDS.team.url].map(async (url) => {
+    const [backing, timpani, soft, cc0, team] = await Promise.all(
+      [BACKING_URL, TIMPANI_URL, SOUNDS.soft.url, SOUNDS.cc0.url, SOUNDS.team.url].map(async (url) => {
         const response = await fetch(url);
         if (!response.ok) throw new Error(`음원을 받지 못했어요: ${url} (${response.status})`);
         return this.ensure().ctx.decodeAudioData(await response.arrayBuffer());
       }),
     );
-    return { backing, soft, cc0, team };
+    return { backing, timpani, soft, cc0, team };
   }
 
   get now() {
@@ -149,7 +189,7 @@ export class ViolinSynth {
     if (session !== this.session) return false;
     this.origin = ctx.currentTime + lead - from;
     for (const e of events) this.pluck(e, this.origin + from + e.time);
-    this.autos = this.schedule(tracks, auto, from, this.autoBus!, AUTO_HOLD);
+    this.autos = this.schedule(tracks, auto, from, this.autoBus!, this.instrument === "violin" ? AUTO_HOLD : 0);
     const source = ctx.createBufferSource();
     source.buffer = tracks.backing;
     source.connect(this.backingBus!);
@@ -169,10 +209,12 @@ export class ViolinSynth {
   }
 
   /** 합주와 함께 악보의 바이올린을 자동으로 연주한다. auto는 조금 작게 낸다. from은 시작할 악보 시각(초) */
-  async start(score: Note[], length: number, onEnd: () => void, from = 0, auto: Note[] = []) {
+  async start(score: ChartNote[], length: number, onEnd: () => void, from = 0, auto: Note[] = []) {
     if (!(await this.accompany([], 0.6, from))) return; // 오디오를 준비하는 사이에 멈춤을 누른 경우
     const tracks = await this.load();
-    this.schedule(tracks, score, from);
+    if (this.instrument === "timpani") {
+      for (const n of score) if (n.startTime >= from) this.strike(tracks, n.pitch, this.origin! + n.startTime, n.duration, n);
+    } else this.schedule(tracks, score, from);
     this.schedule(tracks, auto, from, this.autoBus!); // 듣기에서는 끊을 입력이 없으니 악보 길이대로 낸다
     this.timers.push(window.setTimeout(onEnd, (length - from + 2) * 1000));
   }
@@ -190,6 +232,7 @@ export class ViolinSynth {
 
   /** 내 음이 나오면 끌고 있던 대신 내는 음을 끊는다. 아직 시작하지 않은 음은 건드리지 않는다 */
   private cutAutos(t: number) {
+    if (this.instrument !== "violin") return;
     for (const { gain, at } of this.autos) {
       if (at > t - 0.05 || at < t - 1) continue;
       const cut = Math.max(t, at + AUTO_MIN);
@@ -205,6 +248,7 @@ export class ViolinSynth {
     this.playing.forEach((o) => o.stop());
     this.playing.clear();
     this.autos = [];
+    this.struck.clear();
     this.tappedUntil = 0;
     this.origin = null;
     if (this.ctx?.state === "suspended") void this.ctx.resume();
@@ -214,12 +258,15 @@ export class ViolinSynth {
    * 키를 한 번 쳐서 내는 음. 길이는 악보가 정한다. 앞 음이 남아 있으면 겹치며 바로 넘어간다.
    * hold초는 악보보다 더 끄는 시간으로, 다음 음을 조금 늦게 쳐도 끊겨 들리지 않게 한다.
    */
-  async tap(pitch: string, duration: number, hold = 0) {
+  async tap(pitch: string, duration: number, touch: Touch = {}) {
     const { ctx } = this.ensure();
     const token = ++this.tapToken;
     const [tracks] = await Promise.all([this.load(), ctx.state === "running" ? null : ctx.resume()]);
+    // 북은 여러 개가 함께 울리므로 앞의 음을 건너뛰거나 끊지 않는다
+    if (this.instrument === "timpani") return void this.strike(tracks, pitch, ctx.currentTime, duration, touch);
     if (token !== this.tapToken) return;
     const t = ctx.currentTime;
+    const { hold = 0 } = touch;
     const legato = t < this.tappedUntil;
     this.tapped?.gain.cancelScheduledValues(t);
     this.tapped?.gain.setTargetAtTime(0, t, legato ? LEGATO_RELEASE : 0.012);
@@ -233,6 +280,7 @@ export class ViolinSynth {
     const { ctx } = this.ensure();
     const token = ++this.tapToken;
     const [tracks] = await Promise.all([this.load(), ctx.state === "running" ? null : ctx.resume()]);
+    if (this.instrument === "timpani") return this.thud(tracks, pitch);
     if (token !== this.tapToken) return;
     const t = ctx.currentTime;
     this.tapped?.gain.cancelScheduledValues(t);
@@ -310,7 +358,67 @@ export class ViolinSynth {
     const { ctx } = this.ensure();
     const [tracks] = await Promise.all([this.load(), ctx.resume()]);
     const t = ctx.currentTime;
+    if (this.instrument === "timpani") return this.rim(tracks);
     for (const v of SQUEAK) this.note(tracks, "A5", t, SQUEAK_LENGTH, v);
+  }
+
+  /** 북마다 마지막으로 친 소리와 그 시각. 같은 북을 다시 치면 앞 울림을 줄인다 */
+  private struck = new Map<string, { gain: GainNode; at: number }>();
+
+  /** 팀파니를 한 번 친다. 롤은 duration 동안 굴리고, 한 번 친 소리는 저절로 사라질 때까지 울린다 */
+  private strike(tracks: Tracks, pitch: string, at: number, duration: number, { level = 1, roll }: Touch = {}) {
+    const offset = timpaniOffset(pitch, roll !== undefined);
+    if (offset === null) return;
+    const { gain, source } = this.drum(tracks, offset, at, 1);
+    const volume = level;
+    if (roll) {
+      const [from, to] = ROLL_SWELL[roll];
+      gain.gain.setValueAtTime(volume * from, at);
+      gain.gain.linearRampToValueAtTime(volume * to, at + duration);
+      gain.gain.setTargetAtTime(0, at + duration, TIMPANI_DAMP * 2);
+      source.stop(at + duration + TIMPANI_DAMP * 12);
+    } else {
+      gain.gain.setValueAtTime(volume, at);
+      source.stop(at + 4.5);
+    }
+    const before = this.struck.get(pitch);
+    // 롤은 끝나는 곳이 이미 예약돼 있어 그대로 둔다
+    if (before && before.at < at) before.gain.gain.setTargetAtTime(0, at, TIMPANI_DAMP);
+    if (roll) this.struck.delete(pitch);
+    else this.struck.set(pitch, { gain, at });
+  }
+
+  /** 틀린 북을 쳤을 때. 그 북의 음이 어긋난 채 둔탁하게 막힌다 */
+  private thud(tracks: Tracks, pitch: string) {
+    const t = this.ctx!.currentTime;
+    for (const shift of [-0.6, 0.9]) {
+      const { gain, source } = this.drum(tracks, timpaniOffset(pitch)!, t, 2 ** (shift / 12));
+      gain.gain.setValueAtTime(0.6, t);
+      gain.gain.setTargetAtTime(0, t + 0.08, 0.05);
+      source.stop(t + 0.6);
+    }
+  }
+
+  /** 놓치거나 박자 밖에서 쳤을 때. 북 테두리를 친 것처럼 짧고 마른 소리 */
+  private rim(tracks: Tracks) {
+    const t = this.ctx!.currentTime;
+    const { gain, source } = this.drum(tracks, timpaniOffset("F3")!, t, 4.5);
+    gain.gain.setValueAtTime(0.5, t);
+    gain.gain.setTargetAtTime(0, t + 0.01, 0.018);
+    source.stop(t + 0.2);
+  }
+
+  private drum(tracks: Tracks, offset: number, at: number, rate: number) {
+    const { ctx } = this.ensure();
+    const source = ctx.createBufferSource();
+    source.buffer = tracks.timpani;
+    source.playbackRate.value = rate;
+    const gain = ctx.createGain();
+    source.connect(gain).connect(this.drumBus!);
+    source.start(at, offset);
+    this.playing.add(source);
+    source.onended = () => this.playing.delete(source);
+    return { source, gain };
   }
 
   private pluck({ pitch, duration, gain, type }: Backing, at: number) {
@@ -362,4 +470,20 @@ export class ViolinSynth {
     }
     return gain;
   }
+}
+
+/** 팀파니의 중음을 키우고 큰 소리를 둥글게 누른다. 지연이 없는 방법만 쓴다 */
+function drumTone(ctx: AudioContext): AudioNode {
+  const { mid, drive, ceiling } = TIMPANI_TONE;
+  const body = ctx.createBiquadFilter();
+  body.type = "peaking";
+  body.frequency.value = mid.hz;
+  body.Q.value = mid.q;
+  body.gain.value = mid.db;
+  const fit = ctx.createGain();
+  fit.gain.value = 1 / DRIVE_RANGE;
+  const press = ctx.createWaveShaper();
+  press.curve = Float32Array.from({ length: 2049 }, (_, i) => ceiling * Math.tanh(drive * DRIVE_RANGE * (i / 1024 - 1)));
+  body.connect(fit).connect(press).connect(ctx.destination);
+  return body;
 }

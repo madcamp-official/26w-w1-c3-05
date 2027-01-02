@@ -1,6 +1,6 @@
 # MADchestra 프론트엔드
 
-React + Vite + TypeScript + React Three Fiber. 지금은 3D 공연장에서 바이올린으로 캐논 전곡을 연주하고 판정까지 받는 프로토타입이다.
+React + Vite + TypeScript + React Three Fiber. 지금은 3D 공연장에서 바이올린이나 팀파니로 캐논 전곡을 연주하고 판정까지 받는 프로토타입이다.
 
 ## 실행
 
@@ -18,6 +18,7 @@ npm run build
 
 - Space로 시작한다. 악보 맨 앞의 쉬는 마디를 판정선이 지나가는 동안 4 3 2 1을 세고 첫 음이 나온다. ESC는 일시정지다.
 - A S D F J K L이 도~시다. 옥타브는 따지지 않는다. 같은 D 키를 쳐도 악보에 높은 미가 있으면 높은 미가 난다.
+- 악기는 시작하기 전에 고른다(`?play=timpani`로 바로 열 수도 있다). 팀파니는 D F J K가 솔 라 도 파 북이고, 바이올린 선율은 전부 자동으로 연주된다. 롤은 한 번 누르면 음 길이만큼 굴린다. 왼쪽 두 북은 왼손, 오른쪽 두 북은 오른손으로 치는 모습이 1인칭으로 보인다.
 - 음을 놓치면 짧은 삑 소리가 나고, 다른 키를 치면 그 음이 어긋난 삑사리로 난다.
 - 누른 순간만 판정하고, 음 길이는 악보를 따른다. 곡 밖에서 치면 가운데 옥타브가 난다.
 - 쉬움은 첫째·셋째 박을 8분음표 둘, 둘째·넷째 박을 4분음표 하나로 친다. 보통은 8분음표 자리를 모두 친다. 치지 않는 음은 조금 작은 소리로 자동 연주된다. 어려움은 원본 악보를 모두 친다.
@@ -32,6 +33,8 @@ npm run build
 | `src/game/scene/rig/MusicianRig.ts` | 모든 단원이 함께 쓰는 뼈대. 앉기, 서기, 팔 IK, 손가락 |
 | `src/game/scene/rig/appearance.ts` | 머리 모양, 수염, 안경, 나비넥타이, 얼굴형, 키 |
 | `src/game/score/canonInC.ts` | 캐논 33마디의 음표 데이터와 빠르기(♩=66), 줄 나눔 |
+| `src/game/score/canonTimpani.ts` | 팀파니의 네 키와 난이도별 악보. 캐논의 저음 진행으로 새로 썼다 |
+| `src/game/instruments.ts` | 연주할 수 있는 악기마다의 키, 악보, 대신 연주해 주는 음 |
 | `src/game/score/keys.ts` | 여덟 키의 음과 바이올린 운지 |
 | `src/game/score/backing.ts` | 시작 전 박 세기 |
 | `public/audio/violin/soft.mp3`, `public/audio/violin/cc0.mp3`, `public/audio/canon/violin.mp3`, `src/game/audio/violinSamples.ts` | 키를 칠 때 내는 바이올린 음. 부드러운 녹음(CC0, 기본), 센 녹음(CC0), 팀 녹음에서 분리한 것 중에 고른다 |
@@ -44,6 +47,7 @@ npm run build
 | `src/components/ScoreSheet.tsx` | VexFlow로 그리는 두 줄 악보와 판정선 |
 | `src/components/Hud.tsx` | 공연 중 상단 표시: 점수와 콤보, 인내심 게이지, 곡 진행률, 일시정지 |
 | `src/game/scene/rig/ViolinPlayer.ts` | 바이올린 연주 동작. 단원은 악보로, 나(`self`)는 키 입력으로 움직인다. 다른 악기는 이 파일처럼 하나씩 추가한다 |
+| `src/game/scene/rig/TimpaniPlayer.ts` | 팀파니를 치는 내 팔과 북 네 개. 모양은 `props/timpaniModel.ts` |
 | `src/game/scene/rig/StandInPlayer.ts` | 배치용 임시 연주자(플루트, 피아노, 마림바, 팀파니, 지휘자). 악기별 클래스가 완성되면 하나씩 바꾼다 |
 | `src/game/scene/rig/posture.ts` | 상체 흔들림과 쳐다보기. 모든 연주자가 함께 쓴다 |
 | `src/game/scene/layout.ts` | 단원 11명과 지휘자의 자리와 외모, 내 눈높이, 무대 크기 |
@@ -56,6 +60,7 @@ npm run build
 
 | 파일 | 원본 | 라이선스 | 변경 |
 |---|---|---|---|
+| `public/audio/timpani/cc0.mp3` | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE) Timpani, Versilian Studios | CC0 | 솔·라·도·파로 옮기고 한 파일로 이음 |
 | `public/audio/violin/soft.mp3` | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE) Solo Violin, Versilian Studios | CC0 | 13음으로 옮기고 음정과 크기를 고르게 함 |
 | `public/audio/violin/cc0.mp3` | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE) Solo Violin, Versilian Studios | CC0 | 13음으로 옮기고 한 파일로 이음 |
 | `public/models/musician-man.glb` | [Business Man](https://poly.pizza/m/JFrLIKqvCH), Quaternius | CC0 | 쓰지 않는 애니메이션 24개 제거 |

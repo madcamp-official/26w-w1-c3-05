@@ -4,17 +4,20 @@ import { type RefObject, useEffect, useMemo, useRef } from "react";
 import { type Group, MathUtils, Vector3 } from "three";
 import { type Grade, bowTiming } from "../curtain";
 import { BPM, originalChart } from "../score/canonInC";
-import { MY_EYE, MY_HOLD, MY_LOOK, MY_BODY, type Seat } from "./layout";
+import { MY_BODY, MY_EYE, MY_HOLD, MY_LOOK, MY_TIMPANI_BODY, type Seat } from "./layout";
 import { createMarimba, createPiano, createTimpani } from "./props/instrumentBlockout";
 import { Chair, MusicStand } from "./props/stageProps";
 import type { PlayerInput } from "./rig/posture";
 import { StandInPlayer } from "./rig/StandInPlayer";
+import { type DrumHit, TimpaniPlayer } from "./rig/TimpaniPlayer";
 import { ViolinPlayer } from "./rig/ViolinPlayer";
 
 export const MODEL = { man: "/models/musician-man.glb", woman: "/models/musician-woman.glb" } as const;
 
 /** useFrame에서 매 프레임 읽는 값. React 상태로 두면 프레임마다 다시 렌더링된다. */
 export type Live = Pick<PlayerInput, "songTime" | "clock" | "gauge" | "glanceUntil" | "manual"> & {
+  /** 내가 팀파니를 칠 때, 북마다 마지막으로 친 것 */
+  hits: (DrumHit | undefined)[];
   /** 커튼콜 중이면 시작 시각(clock 기준), 객석 반응의 등급, 나를 돌아볼 단원 */
   curtain: { at: number; grade: Grade; starers: Set<string> } | null;
 };
@@ -88,6 +91,26 @@ export function Me({ live, firstPerson }: { live: RefObject<Live>; firstPerson: 
   });
   return (
     <group ref={body} position={MY_BODY}>
+      <primitive object={player.object} />
+    </group>
+  );
+}
+
+/** 팀파니를 치는 내 팔과 북 네 개 */
+export function MyTimpani({ live, firstPerson }: { live: RefObject<Live>; firstPerson: boolean }) {
+  const { scene } = useGLTF(MODEL[MY_LOOK.body]);
+  const player = useMemo(() => new TimpaniPlayer(scene, MY_LOOK), [scene]);
+  const watcher = useMemo(() => new Vector3(...MY_EYE), []);
+  useEffect(() => player.setFirstPerson(firstPerson), [player, firstPerson]);
+  const body = useRef<Group>(null);
+  useFrame((_, delta) => {
+    const s = live.current;
+    player.update({ ...s, rest: s.curtain !== null, dt: Math.min(delta, 0.05), bpm: BPM, watcher }, s.hits);
+    const down = s.curtain && firstPerson ? bowTiming(s.clock - s.curtain.at).rise : 0;
+    body.current!.position.y = MY_TIMPANI_BODY[1] - 0.9 * down;
+  });
+  return (
+    <group ref={body} position={MY_TIMPANI_BODY}>
       <primitive object={player.object} />
     </group>
   );
