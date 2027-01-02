@@ -34,10 +34,12 @@ type Options = {
   synth: ViolinSynth;
   live: RefObject<Live>;
   setGauge: (gauge: number) => void;
+  /** 연습이면 틀려도 공연이 끝나지 않는다 */
+  practice?: boolean;
 };
 
 /** 공연 한 번의 흐름: 반주 시작, 키 입력 판정, 일시정지, 종료. */
-export function usePerformance({ synth, live, setGauge }: Options) {
+export function usePerformance({ synth, live, setGauge, practice = false }: Options) {
   const [status, setStatus] = useState<Status>("idle");
   const [level, setLevel] = useState<Difficulty>("normal");
   const chart = chartOf(level);
@@ -47,8 +49,8 @@ export function usePerformance({ synth, live, setGauge }: Options) {
   /** 테스트용 시작 마디. 1이면 곡 처음 */
   const [fromBar, setFromBar] = useState(1);
   const from = (fromBar - 1) * 4 * BEAT;
-  /** 테스트용: 켜면 인내심이 1 아래로 내려가지 않는다 */
-  const [endless, setEndless] = useState(false);
+  /** 연습 모드와 테스트용: 켜면 인내심이 1 아래로 내려가지 않는다 */
+  const [endless, setEndless] = useState(practice);
   /** 이번 연주에서 판정하는 첫 음표. 그 앞의 음표는 건너뛴다 */
   const first = useRef(0);
   const judge = useRef<Judge | null>(null);
