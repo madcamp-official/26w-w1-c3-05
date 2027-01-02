@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BAR_COUNT, BEAT, LINES, autoNotes, autoNotesOf, chart, chartOf, originalChart } from "../score/canonInC";
+import { BAR_COUNT, BEAT, LINES, autoNotes, autoNotesOf, chart, chartOf, easyAutoNotes, easyChart, originalChart } from "../score/canonInC";
 import { keyNoteOf, keyOfPitch } from "../score/keys";
 import { Judge } from "./judge";
 import { RULES, gradeOf } from "./rules";
@@ -19,21 +19,33 @@ describe("캐논 악보", () => {
     expect(originalChart).toHaveLength(209);
   });
 
-  it("어려움만 원본을 치고, 쉬움·보통은 8분음표 자리만 치며 나머지 16분음표는 대신 연주한다", () => {
+  // 치는 음과 대신 내는 음을 합친 가락
+  const heard = (played: typeof chart, auto: typeof chart) =>
+    [...played, ...auto].sort((a, b) => a.startTime - b.startTime).map((n) => [n.pitch, n.startTime, n.sounds[0].duration]);
+  const original = originalChart.map((n) => [n.pitch, n.startTime, n.duration]);
+
+  it("어려움은 원본을 치고, 보통은 8분음표 자리만 치며 나머지 16분음표는 대신 연주한다", () => {
     expect(chartOf("hard")).toBe(originalChart);
     expect(autoNotesOf("hard")).toEqual([]);
-    for (const level of ["easy", "normal"] as const) {
-      expect(chartOf(level)).toBe(chart);
-      expect(autoNotesOf(level)).toBe(autoNotes);
-    }
+    expect(chartOf("normal")).toBe(chart);
+    expect(autoNotesOf("normal")).toBe(autoNotes);
     expect(chart).toHaveLength(161);
     expect(Math.min(...chart.map((n) => n.duration))).toBeCloseTo(BEAT / 2);
     // 치는 음과 대신 내는 음을 합치면 원본 가락이 빈틈없이 난다
-    const heard = [...chart, ...autoNotes]
-      .sort((a, b) => a.startTime - b.startTime)
-      .map((n) => [n.pitch, n.startTime, n.sounds[0].duration]);
-    expect(heard).toEqual(originalChart.map((n) => [n.pitch, n.startTime, n.duration]));
+    expect(heard(chart, autoNotes)).toEqual(original);
     expect(autoNotes.every((n) => n.value === "16")).toBe(true);
+  });
+
+  it("쉬움은 박마다 첫 음만 4분음표·2분음표·온음표로 치고 나머지는 대신 연주한다", () => {
+    expect(chartOf("easy")).toBe(easyChart);
+    expect(autoNotesOf("easy")).toBe(easyAutoNotes);
+    expect(new Set(easyChart.map((n) => n.value))).toEqual(new Set(["4", "h", "w"]));
+    expect(easyChart.every((n) => Number.isInteger(n.beat))).toBe(true);
+    for (let bar = 1; bar <= BAR_COUNT; bar++) {
+      const notes = easyChart.filter((n) => n.measure === bar);
+      expect(notes.reduce((s, n) => s + n.duration, 0)).toBeCloseTo(4 * BEAT);
+    }
+    expect(heard(easyChart, easyAutoNotes)).toEqual(original);
   });
 
   it("높은 미와 낮은 미는 같은 D 키로 치고, 소리는 악보의 옥타브를 따른다", () => {
