@@ -32,7 +32,7 @@ const BARS = [
   "C5h B4h", "A4h G4h", "A4h B4h", "C5w",
 ];
 
-/** 원본의 16분음표 구간을 8분음표로 간추린 마디. "매우 어려움"만 원본 그대로 친다. */
+/** 원본의 16분음표 구간을 8분음표로 간추린 마디. "어려움"만 원본 그대로 친다. */
 const EASIER: Record<number, string> = {
   13: "G5 E5 G5 E5 C5 D5 E5 F5",
   14: "E5 D5 E5 E4 G4 F4 G4 B4",
@@ -91,10 +91,10 @@ function build(bars: string[]): ChartNote[] {
 }
 
 export const originalChart = build(BARS);
-/** 쉬움·보통·어려움이 치는 악보. 가장 짧은 음이 8분음표다. */
+/** 쉬움·보통이 치는 악보. 가장 짧은 음이 8분음표다. */
 export const chart = build(
   BARS.map((bar, i) => EASIER[i + 1]?.split(" ").map((pitch) => `${pitch}:8`).join(" ") ?? bar),
 );
-export const chartOf = (level: Difficulty) => (level === "expert" ? originalChart : chart);
+export const chartOf = (level: Difficulty) => (level === "hard" ? originalChart : chart);
 
 export const CHART_LENGTH = chart.reduce((end, n) => Math.max(end, n.startTime + n.duration), 0);

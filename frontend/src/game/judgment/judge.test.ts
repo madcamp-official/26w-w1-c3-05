@@ -19,9 +19,9 @@ describe("캐논 악보", () => {
     expect(originalChart).toHaveLength(209);
   });
 
-  it("매우 어려움만 16분음표가 있는 원본을 치고, 나머지는 8분음표까지만 나온다", () => {
-    expect(chartOf("expert")).toBe(originalChart);
-    for (const level of ["easy", "normal", "hard"] as const) expect(chartOf(level)).toBe(chart);
+  it("어려움만 16분음표가 있는 원본을 치고, 나머지는 8분음표까지만 나온다", () => {
+    expect(chartOf("hard")).toBe(originalChart);
+    for (const level of ["easy", "normal"] as const) expect(chartOf(level)).toBe(chart);
     expect(chart).toHaveLength(161);
     expect(Math.min(...chart.map((n) => n.duration))).toBeCloseTo(BEAT / 2);
     for (let bar = 1; bar <= BAR_COUNT; bar++) {
