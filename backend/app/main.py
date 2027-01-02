@@ -13,7 +13,14 @@ from app.core.exceptions import register_exception_handlers
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     config = settings or Settings()
-    api = FastAPI(title=config.app_name, version="2.0.0")
+    api = FastAPI(
+        title=config.app_name,
+        version="2.0.0",
+        docs_url="/api/docs",
+        redoc_url="/api/redoc",
+        openapi_url="/api/openapi.json",
+        swagger_ui_oauth2_redirect_url="/api/docs/oauth2-redirect",
+    )
     register_exception_handlers(api)
     api.add_middleware(
         CORSMiddleware,

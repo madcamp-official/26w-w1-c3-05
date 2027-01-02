@@ -50,9 +50,12 @@ def test_current_user_requires_token(client):
     assert response.json()["error"]["code"] == "TOKEN_REQUIRED"
 
 
-def test_invalid_token_is_rejected(client):
+@pytest.mark.parametrize("authorization", [
+    "Bearer invalid-token", "Basic invalid-token", "Bearer", "Bearer two tokens",
+])
+def test_invalid_token_is_rejected(client, authorization):
     response = client.get(
-        "/api/users/me", headers={"Authorization": "Bearer invalid-token"}
+        "/api/users/me", headers={"Authorization": authorization}
     )
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "INVALID_TOKEN"
@@ -99,3 +102,13 @@ def test_extra_request_field_uses_common_validation_error(client):
     )
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+def test_signup_rejects_malformed_optional_guest_token(client):
+    response = client.post(
+        "/api/auth/signup",
+        json={"nickname": "회원", "login_id": "member_1", "password": "sample-password"},
+        headers={"Authorization": "Basic invalid-token"},
+    )
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "INVALID_TOKEN"
