@@ -11,6 +11,7 @@ import type { PlayerInput } from "./rig/posture";
 import { StandInPlayer } from "./rig/StandInPlayer";
 import { type DrumHit, TimpaniPlayer } from "./rig/TimpaniPlayer";
 import { ViolinPlayer } from "./rig/ViolinPlayer";
+import { PercussionPlayer } from "./rig/PercussionPlayer";
 
 export const MODEL = { man: "/models/musician-man.glb", woman: "/models/musician-woman.glb" } as const;
 
@@ -118,20 +119,21 @@ export function MyFlute({ live, firstPerson }: { live: RefObject<Live>; firstPer
   );
 }
 
-/**
- * 큰북과 심벌을 치는 나. 1인칭 모델은 아직 없어서 다른 시점에서만 임시 연주자를 세워 둔다.
- * 1인칭 모델은 여기에 붙이고, 친 것은 live.hits[0](큰북, F)과 live.hits[1](심벌, J)로 읽는다.
- */
+/** 왼손에 큰북, 오른손에 세워 둔 심벌. 친 것은 live.hits[0](큰북, F)과 live.hits[1](심벌, J)로 읽는다 */
 export function MyPercussion({ live, firstPerson }: { live: RefObject<Live>; firstPerson: boolean }) {
   const { scene } = useGLTF(MODEL[MY_LOOK.body]);
-  const player = useMemo(() => new StandInPlayer(scene, "timpani", 0.5, MY_LOOK), [scene]);
+  const player = useMemo(() => new PercussionPlayer(scene, MY_LOOK), [scene]);
   const watcher = useMemo(() => new Vector3(...MY_EYE), []);
+  useEffect(() => player.setFirstPerson(firstPerson), [player, firstPerson]);
+  const body = useRef<Group>(null);
   useFrame((_, delta) => {
     const s = live.current;
-    player.update({ ...s, songTime: s.curtain ? null : s.songTime, dt: Math.min(delta, 0.05), bpm: BPM, watcher });
+    player.update({ ...s, rest: s.curtain !== null, dt: Math.min(delta, 0.05), bpm: BPM, watcher }, s.hits);
+    const down = s.curtain && firstPerson ? bowTiming(s.clock - s.curtain.at).rise : 0;
+    body.current!.position.y = MY_TIMPANI_BODY[1] - 0.9 * down;
   });
   return (
-    <group position={[MY_BODY[0], 0, MY_BODY[2]]} visible={!firstPerson}>
+    <group ref={body} position={MY_TIMPANI_BODY}>
       <primitive object={player.object} />
     </group>
   );
