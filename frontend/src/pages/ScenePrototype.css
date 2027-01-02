@@ -215,9 +215,6 @@ body {
 .overlay p {
   margin: 0;
 }
-.overlay .result b {
-  font-size: 30px;
-}
 .sheet footer,
 .overlay .actions {
   display: flex;

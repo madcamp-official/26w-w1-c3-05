@@ -5,10 +5,11 @@ import { Object3D, type PerspectiveCamera, Vector3 } from "three";
 import { FallingNotes } from "../components/FallingNotes";
 import { Hud } from "../components/Hud";
 import { Judgment } from "../components/Judgment";
+import { Result } from "../components/Result";
 import { ScoreSheet } from "../components/ScoreSheet";
 import { SOUNDS, type Sound } from "../game/audio/violinSamples";
 import { ViolinSynth } from "../game/audio/violinSynth";
-import { type Difficulty, RULES, gradeOf } from "../game/judgment/rules";
+import { type Difficulty, RULES } from "../game/judgment/rules";
 import { type Live, Me, Musician } from "../game/scene/Ensemble";
 import { CONDUCTOR, MY_EYE, OTHER_SEATS, violinSeats } from "../game/scene/layout";
 import { Hall } from "../game/scene/props/Hall";
@@ -214,26 +215,6 @@ export function ScenePrototype() {
               </div>
             </div>
           )}
-          {(status === "over" || status === "clear") && (
-            <div className="overlay">
-              <h2>{status === "clear" ? "연주를 마쳤어요" : "게임 오버"}</h2>
-              <p className="result">
-                <b>{board.score.toLocaleString()}</b>점 · 정확도 {(board.score / 1000).toFixed(1)}% · {gradeOf(board.score)}등급 · 최대 콤보{" "}
-                {board.maxCombo}
-              </p>
-              <p>
-                {Object.entries(board.counts)
-                  .map(([name, count]) => `${name} ${count}`)
-                  .join("  ")}
-              </p>
-              <div className="actions">
-                <button className="primary" onClick={start}>
-                  다시 연주 (Space)
-                </button>
-                <button onClick={stop}>닫기</button>
-              </div>
-            </div>
-          )}
         </div>
         {!busy && status !== "over" && status !== "clear" && (
           <footer>
@@ -318,6 +299,8 @@ export function ScenePrototype() {
         )}
         <Judgment countdown={game.countdown} last={board.last} />
       </section>
+
+      {(status === "over" || status === "clear") && <Result board={board} over={status === "over"} onRetry={start} onClose={stop} />}
 
       <aside className="panel">
         <button
