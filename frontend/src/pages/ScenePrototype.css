@@ -87,6 +87,9 @@ body {
   border-color: #e3b258;
   color: #f0c36a;
 }
+.keys[hidden] {
+  display: none;
+}
 .keys {
   position: absolute;
   bottom: 16px;
@@ -300,4 +303,36 @@ body {
     left: 50%;
     transform: translateX(-50%);
   }
+}
+/* 떨어지는 노트: 뒤의 단원이 보이도록 좁게, 아래 가운데에 둔다 */
+.sheet.lanes {
+  bottom: 10px;
+  width: min(440px, calc(100vw - 32px));
+  background: rgb(24 11 12 / 0.72);
+  color: #f6e9d2;
+}
+.lanes .stage {
+  min-height: 0;
+}
+.falling {
+  display: block;
+  width: 100%;
+  height: clamp(220px, 46vh, 420px);
+}
+.lanes footer {
+  color: #f6e9d2;
+}
+.lanes footer button:not(.primary),
+.lanes footer select {
+  color: #24100c;
+}
+.lanes footer .primary {
+  color: #24100c;
+}
+.lanes .overlay {
+  color: #24100c;
+}
+.lanes .judgment {
+  bottom: auto;
+  top: 34%;
 }
