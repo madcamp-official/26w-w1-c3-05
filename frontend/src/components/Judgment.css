@@ -3,6 +3,20 @@
   inset: 0;
   pointer-events: none;
 }
+.mark {
+  --tone: var(--gold-ink);
+}
+.mark[data-judgment="GREAT"] {
+  --tone: #1f6fb8;
+}
+.mark[data-judgment="GOOD"] {
+  --tone: #4f8a1f;
+}
+.mark[data-judgment="WRONG"],
+.mark[data-judgment="MISS"],
+.mark[data-judgment="EXTRA"] {
+  --tone: var(--wine);
+}
 /* 음표에 번지는 잉크 */
 .mark i {
   position: absolute;
@@ -14,8 +28,15 @@
   mix-blend-mode: multiply;
   animation: bleed 0.9s ease-out forwards;
 }
-.mark i {
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--judge) 75%, transparent), color-mix(in srgb, var(--judge) 35%, transparent) 55%, transparent);
+.mark[data-judgment="GREAT"] i {
+  background: radial-gradient(closest-side, rgb(110 196 245 / 0.75), rgb(110 196 245 / 0.35) 55%, transparent);
+}
+.mark[data-judgment="GOOD"] i {
+  background: radial-gradient(closest-side, rgb(168 220 90 / 0.7), rgb(168 220 90 / 0.3) 55%, transparent);
+}
+.mark[data-judgment="WRONG"] i,
+.mark[data-judgment="MISS"] i {
+  background: radial-gradient(closest-side, rgb(163 33 58 / 0.7), rgb(163 33 58 / 0.3) 55%, transparent);
 }
 .mark b {
   position: absolute;
@@ -23,18 +44,31 @@
   left: 50%;
   top: 20px;
   translate: -50% -50%;
-  color: var(--judge);
-  font: italic 900 42px/1 var(--score);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  color: var(--tone);
+  font: italic 700 46px/1 var(--display);
   white-space: nowrap;
-  -webkit-text-stroke: 5px #0b1230;
-  paint-order: stroke fill;
-  text-shadow: 0 0 18px color-mix(in srgb, var(--judge) 70%, transparent);
+  text-shadow:
+    0 0 6px #fff,
+    0 0 12px #fff,
+    0 0 18px #fff;
   animation: ink 0.9s ease-out forwards;
 }
 .mark[data-judgment="PERFECT"] b {
-  font-size: 50px;
+  font-size: 54px;
+}
+/* 남색 레인 위에서는 밝게 */
+.lanes .mark b {
+  color: #f5dc93;
+  text-shadow: 0 2px 8px #000;
+}
+.lanes .mark[data-judgment="GREAT"] b {
+  color: #8fd0ff;
+}
+.lanes .mark[data-judgment="GOOD"] b {
+  color: #bde76a;
+}
+.lanes .mark:is([data-judgment="WRONG"], [data-judgment="MISS"], [data-judgment="EXTRA"]) b {
+  color: #ff8f9f;
 }
 .lanes .mark i {
   mix-blend-mode: screen;
