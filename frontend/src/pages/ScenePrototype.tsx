@@ -92,6 +92,8 @@ export function ScenePrototype() {
   const [violins, setViolins] = useState(Number(query.get("violins") ?? 6));
   const [open, setOpen] = useState(false);
   const [hints, setHints] = useState(query.get("hints") !== "0");
+  /** 자동 연주와 다른 악기 합주의 음량(%). 100이 기본값 */
+  const [volumes, setVolumes] = useState({ auto: 100, backing: 100 });
   const [pressed, setPressed] = useState<string | null>(null);
   const live = useRef<Live>({ songTime: null, gauge, glanceUntil: -1, clock: 0, manual: null });
   const seats = useMemo(() => [...violinSeats(violins), ...OTHER_SEATS], [violins]);
@@ -370,6 +372,30 @@ export function ScenePrototype() {
               />
               인내심 안 바닥나기
             </label>
+            {(
+              [
+                ["auto", "자동 연주 음량"],
+                ["backing", "다른 악기 음량"],
+              ] as const
+            ).map(([part, label]) => (
+              <label key={part}>
+                <span>
+                  {label} <b>{volumes[part]}</b>%
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={200}
+                  step={5}
+                  value={volumes[part]}
+                  onChange={(e) => {
+                    const percent = Number(e.target.value);
+                    setVolumes((now) => ({ ...now, [part]: percent }));
+                    synth.setVolume(part, percent / 100);
+                  }}
+                />
+              </label>
+            ))}
             <div className="views">
               {(Object.keys(VIEWS) as View[]).map((v) => (
                 <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>
