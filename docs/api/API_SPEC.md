@@ -6,7 +6,7 @@
 
 | 버전 | 수정일 | 작성자 | 변경 내용 |
 |---|---|---|---|
-| v2.0 | 2027/01/02 | 신채훈 | 회원가입·로그인 추가, 점수를 기능명세서 기준 100,000점으로 변경, 곡(`song_id`)·악기·난이도별 최고 기록과 MAX COMBO·PERFECT PLAY 추가, `extra_hits` 다시 추가 |
+| v2.0 | 2027/01/02 | 신채훈 | 회원가입·로그인 추가, 곡·악보 테이블 추가, 점수를 기능명세서 기준 100,000점으로 변경, 곡(`song_id`)·악기·난이도별 최고 기록과 MAX COMBO·PERFECT PLAY 추가, `extra_hits` 다시 추가 |
 | v1.3 | 2027/01/01 | 나연우 | 기능명세서 기준으로 판정·점수·게이지·콤보·등급 규칙 통일, EXTRA 제거, 난이도별 게이지 정책 제거, Enum 및 기록 필드 수정 |
 | v1.2 | 2027/01/01 | 나연우 | 프론트엔드 및 백엔드 연동 기준 확립, 난이도와 추가 입력 이벤트를 반영한 필드 정의, 요청·응답 타입, DB 매핑 및 검증 예시 추가 |
 | v1.1 | 2027/01/01 | 신채훈 | 난이도 필드 및 조회 조건 추가, 점수·정확도·등급 기준 변경, 추가 입력 이벤트 처리, 난이도별 최고 기록과 랭킹 구분 |
@@ -229,11 +229,11 @@
 | mode | 문자열 | LIVE만 허용 |
 | instrument | 문자열 | 공통 악기 값 중 하나 |
 | difficulty | 문자열 | 공통 난이도 값 중 하나 |
-| chart_id | 문자열 | 서버에 등록된 악보 버전. 난이도별 chart_id와 전체 음표 수를 서버 메타데이터로 관리한다. |
+| chart_id | 문자열 | 서버 `Charts`에 등록된 악보 버전. 곡, 악기, 난이도, 전체 음표 수를 가진다. |
 | extra_hits | integer | 칠 음표가 없을 때 누른 횟수. 0 이상. 화면에는 Miss로 보이지만 `MISS`에는 넣지 않는다. |
 | judgments | 문자열 배열 | 실제 판정된 음표의 결과를 발생 순서대로 담는다. 허용값은 PERFECT, GREAT, GOOD, WRONG, MISS다. 미입력은 MISS로 포함하며 게임 오버 이후 판정되지 않은 음표는 제외한다. |
 
-위 7개 필드는 모두 필수다. `song_id`는 보내지 않는다. 서버가 `chart_id`의 메타데이터에서 읽는다. 프론트는 점수, 정확도, 등급, 콤보, 게이지, 클리어 여부를 제출하지 않는다. 서버가 악보 메타데이터와 judgments를 기준으로 계산한다.
+위 7개 필드는 모두 필수다. `song_id`는 보내지 않는다. 서버가 `Charts`에서 읽는다. 프론트는 점수, 정확도, 등급, 콤보, 게이지, 클리어 여부를 제출하지 않는다. 서버가 `Charts` 정보와 judgments를 기준으로 계산한다.
 
 **Request Body**
 
@@ -742,7 +742,7 @@ export type ErrorResponse = {
 | Users.account_type, login_id | user.account_type, user.login_id | 본인 응답에만 포함 |
 | Users.password_hash | password | 해시만 저장하고 반환하지 않음 |
 | Sessions.token_hash | guest_token, access_token | 발급할 때만 원본 토큰 반환. 해시 값은 비공개 |
-| PlayRecords.song_id | song_id | chart_id의 메타데이터에서 서버가 채움 |
+| Charts.song_id | song_id | PlayRecords.chart_id로 조회 |
 | PlayRecords.extra_hits | extra_hits | 요청 값 저장 |
 | WRONG·MISS·extra_hits·GREAT·GOOD 횟수 | is_max_combo, is_perfect_play | 저장하지 않고 계산 |
 | BestRecords | my_best, API-11 items | 열 이름 그대로 |
@@ -753,7 +753,7 @@ export type ErrorResponse = {
 | perfect_count 등 5개 열 | counts | 대문자 판정 키 5개를 0회까지 모두 반환 |
 | judgments | judgments | 요청의 판정 순서 보관. 응답에는 집계값만 포함 |
 | best_snapshot | 기록 저장 응답의 갱신 여부와 이전 점수 4개 | 같은 요청을 재전송해도 최초 결과 유지 |
-| difficulty | difficulty | 조회 조건은 API별로 다르며 값은 easy, normal, hard |
+| Charts.instrument, Charts.difficulty | instrument, difficulty | PlayRecords.chart_id로 조회. 요청 값이 Charts와 다르면 INVALID_CHART |
 | score | score | 100,000점 만점 값 저장 |
 | accuracy | accuracy | score ÷ 1,000. DECIMAL(6,3) |
 
