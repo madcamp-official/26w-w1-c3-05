@@ -25,8 +25,8 @@ const SQUEAK_LENGTH = 0.16;
 /** 음을 끄는 동안 주는 비브라토. 초당 떨림 수와 깊이(음높이 비율) */
 const VIBRATO = { rate: 5.5, depth: 0.004, delay: 0.25 };
 
-/** 음이 끝난 뒤 사라지는 시간 상수(초). 다음 음을 치면 그 전에 끊긴다 */
-const RELEASE = 0.08;
+/** 음이 끝난 뒤 사라지는 시간 상수(초). 길면 도·시처럼 반음 차이인 앞뒤 음이 겹쳐 탁하게 들린다 */
+const RELEASE = 0.025;
 
 type Tracks = { backing: AudioBuffer } & Record<Sound, AudioBuffer>;
 
@@ -38,7 +38,7 @@ export class ViolinSynth {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   /** 바이올린 소리. 바꾸면 다음 음부터 적용된다 */
-  sound: Sound = "cc0";
+  sound: Sound = "soft";
   private playing = new Set<AudioScheduledSourceNode>();
   private tracks: Promise<Tracks> | null = null;
   /** 악보 0초에 해당하는 오디오 시각. 재생 중이 아니면 null */
@@ -68,14 +68,14 @@ export class ViolinSynth {
   }
 
   private async decode(): Promise<Tracks> {
-    const [backing, cc0, team] = await Promise.all(
-      [BACKING_URL, SOUNDS.cc0.url, SOUNDS.team.url].map(async (url) => {
+    const [backing, soft, cc0, team] = await Promise.all(
+      [BACKING_URL, SOUNDS.soft.url, SOUNDS.cc0.url, SOUNDS.team.url].map(async (url) => {
         const response = await fetch(url);
         if (!response.ok) throw new Error(`음원을 받지 못했어요: ${url} (${response.status})`);
         return this.ensure().ctx.decodeAudioData(await response.arrayBuffer());
       }),
     );
-    return { backing, cc0, team };
+    return { backing, soft, cc0, team };
   }
 
   get now() {
@@ -215,7 +215,7 @@ export class ViolinSynth {
     vibrato.connect(depth).connect(source.playbackRate);
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, at);
-    gain.gain.linearRampToValueAtTime(volume * level, at + 0.008); // 치는 순간이 또렷해야 박자가 느껴진다
+    gain.gain.linearRampToValueAtTime(volume * level, at + 0.012); // 치는 순간이 또렷해야 박자가 느껴진다
     // 음 길이가 다 될 때까지 같은 크기로 끌고 그 뒤에 줄인다. 일찍 줄이면 다음 음까지 빈틈이 생긴다
     gain.gain.setTargetAtTime(0, at + duration, RELEASE);
     source.connect(gain).connect(master);
