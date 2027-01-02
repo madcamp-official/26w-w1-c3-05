@@ -118,6 +118,8 @@ function drawLine(root: HTMLDivElement, chart: ChartNote[], [first, last]: [numb
       const note = notesByBar[i][k];
       const center = note.getAbsoluteX() + 6;
       glyphs[n.noteId] = note.getSVGElement();
+      // 판정 표시가 이 음표 위치를 찾을 때 쓴다
+      glyphs[n.noteId]?.setAttribute("data-note", String(n.noteId));
       anchors.push({ t: n.startTime, x: center });
       svgElement(svg, "text", { x: center, y: bottom + 46, class: "hint", "text-anchor": "middle" }).textContent = n.key;
     }),

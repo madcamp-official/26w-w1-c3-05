@@ -1,0 +1,147 @@
+.marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.mark {
+  --tone: var(--gold-ink);
+}
+.mark[data-judgment="GOOD"] {
+  --tone: #3c4468;
+}
+.mark[data-judgment="WRONG"],
+.mark[data-judgment="MISS"],
+.mark[data-judgment="EXTRA"] {
+  --tone: var(--wine);
+}
+/* 음표에 번지는 잉크 */
+.mark i {
+  position: absolute;
+  width: 84px;
+  height: 66px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(231 181 58 / 0.8), rgb(242 207 106 / 0.4) 55%, transparent);
+  mix-blend-mode: multiply;
+  animation: bleed 0.9s ease-out forwards;
+}
+.mark[data-judgment="GOOD"] i {
+  background: radial-gradient(closest-side, rgb(60 68 104 / 0.5), rgb(60 68 104 / 0.25) 55%, transparent);
+}
+.mark[data-judgment="WRONG"] i,
+.mark[data-judgment="MISS"] i {
+  background: radial-gradient(closest-side, rgb(163 33 58 / 0.7), rgb(163 33 58 / 0.3) 55%, transparent);
+}
+.mark b {
+  position: absolute;
+  /* 음표가 없는 판정은 판 위쪽 가운데에 적는다 */
+  left: 50%;
+  top: 20px;
+  translate: -50% -50%;
+  color: var(--tone);
+  font: italic 700 46px/1 var(--display);
+  white-space: nowrap;
+  text-shadow:
+    0 0 6px #fff,
+    0 0 12px #fff,
+    0 0 18px #fff;
+  animation: ink 0.9s ease-out forwards;
+}
+.mark[data-judgment="PERFECT"] b {
+  font-size: 54px;
+}
+/* 남색 레인 위에서는 밝게 */
+.lanes .mark b {
+  color: #f5dc93;
+  text-shadow: 0 2px 8px #000;
+}
+.lanes .mark:is([data-judgment="WRONG"], [data-judgment="MISS"], [data-judgment="EXTRA"]) b {
+  color: #ff8f9f;
+}
+.lanes .mark i {
+  mix-blend-mode: screen;
+}
+.count {
+  position: absolute;
+  bottom: calc(100% + 16px);
+  left: 0;
+  right: 0;
+  display: grid;
+  justify-items: center;
+  color: var(--cream);
+  text-shadow: 0 2px 8px #000;
+}
+.lanes .count {
+  bottom: auto;
+  top: 30%;
+}
+.count p {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+.count ol {
+  display: flex;
+  align-items: center;
+  gap: 34px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lanes .count ol {
+  gap: 16px;
+}
+.count li {
+  display: grid;
+  place-items: center;
+  width: 70px;
+  height: 70px;
+  border: 1px solid var(--gold);
+  border-radius: 50%;
+  background: rgb(11 18 48 / 0.85);
+  font: 700 42px/1 var(--display);
+}
+.count li.done {
+  opacity: 0.55;
+}
+.count li.now {
+  width: 110px;
+  height: 110px;
+  outline: 1px solid #f5dc93;
+  outline-offset: 6px;
+  background: var(--foil);
+  color: var(--navy);
+  font-size: 80px;
+  text-shadow: none;
+}
+@keyframes ink {
+  from {
+    opacity: 0.3;
+    scale: 1.25;
+  }
+  15%,
+  70% {
+    opacity: 1;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes bleed {
+  from {
+    scale: 0.4;
+  }
+  25%,
+  70% {
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mark i,
+  .mark b {
+    animation: none;
+  }
+}
