@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Protocol
 
 from pydantic import TypeAdapter
 
@@ -33,11 +34,15 @@ class ChartCatalog:
         return chart.model_copy()
 
 
-def score_live_play(play: LivePlay, catalog: ChartCatalog) -> ScoreCalculationResult:
+class Catalog(Protocol):
+    def get(self, chart_id: str) -> ChartMetadata: ...
+
+
+def score_live_play(play: LivePlay, catalog: Catalog) -> ScoreCalculationResult:
     if play.mode != Mode.LIVE:
         raise ScoringValidationError("Only LIVE plays can be submitted.")
     chart = catalog.get(play.chart_id)
-    if len(play.judgments) > chart.total_notes:
+    if sum(j != "EXTRA" for j in play.judgments) > chart.total_notes:
         raise ScoringValidationError("Judgment count exceeds chart note count.")
     return calculate_score(
         ScoreCalculationRequest(

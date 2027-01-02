@@ -1,6 +1,6 @@
 from collections import Counter
 
-from app.core.constants import GameResult, Grade, Judgment
+from app.core.constants import Difficulty, GameResult, Grade, Judgment
 from app.schemas.scoring import (
     ChartMetadata,
     JudgmentCounts,
@@ -23,12 +23,11 @@ SCORE_WEIGHT = {
     Judgment.MISS: 0,
 }
 
+# Store gauge in quarter-points so 0.25 changes are exact.
 GAUGE_DELTA = {
-    Judgment.PERFECT: 2,
-    Judgment.GREAT: 1,
-    Judgment.GOOD: 0,
-    Judgment.WRONG: -8,
-    Judgment.MISS: -10,
+    Difficulty.EASY:   {"PERFECT": 8, "GREAT": 4, "GOOD": 0, "WRONG": -32, "MISS": -40, "EXTRA": -8},
+    Difficulty.NORMAL: {"PERFECT": 4, "GREAT": 2, "GOOD": 0, "WRONG": -20, "MISS": -24, "EXTRA": -6},
+    Difficulty.HARD:   {"PERFECT": 2, "GREAT": 1, "GOOD": 0, "WRONG": -12, "MISS": -16, "EXTRA": -4},
 }
 
 
@@ -64,10 +63,11 @@ def calculate_score(request: ScoreCalculationRequest) -> ScoreCalculationResult:
         raise ScoringValidationError("Instrument does not match chart metadata.")
     if request.difficulty != chart.difficulty:
         raise ScoringValidationError("Difficulty does not match chart metadata.")
-    if len(request.judgments) > chart.total_notes:
+    if sum(j != "EXTRA" for j in request.judgments) > chart.total_notes:
         raise ScoringValidationError("Judgment count exceeds chart note count.")
 
-    gauge = INITIAL_GAUGE
+    gauge = INITIAL_GAUGE * 4
+    extra_hits = 0
     weight = 0
     combo = 0
     max_combo = 0
@@ -79,10 +79,16 @@ def calculate_score(request: ScoreCalculationRequest) -> ScoreCalculationResult:
         if game_over:
             raise ScoringValidationError("Judgments cannot continue after GAME_OVER.")
 
+        if judged_count == chart.total_notes:
+            raise ScoringValidationError("Events cannot continue after the last note.")
+        gauge = max(MIN_GAUGE, min(MAX_GAUGE * 4, gauge + GAUGE_DELTA[request.difficulty][judgment]))
+        if judgment == "EXTRA":
+            extra_hits += 1
+            game_over = gauge == MIN_GAUGE
+            continue
         judged_count += 1
         counts[judgment.value] += 1
         weight += SCORE_WEIGHT[judgment]
-        gauge = max(MIN_GAUGE, min(MAX_GAUGE, gauge + GAUGE_DELTA[judgment]))
 
         if judgment in (Judgment.PERFECT, Judgment.GREAT, Judgment.GOOD):
             combo += 1
@@ -111,7 +117,8 @@ def calculate_score(request: ScoreCalculationRequest) -> ScoreCalculationResult:
         accuracy=score / 1000,
         grade=grade_from_score(score).value,
         max_combo=max_combo,
-        final_gauge=gauge,
+        final_gauge=0 if game_over else max(1, (gauge + 2) // 4),
+        extra_hits=extra_hits,
         judged_count=judged_count,
         total_notes=chart.total_notes,
         counts=JudgmentCounts(**dict(counts)),
