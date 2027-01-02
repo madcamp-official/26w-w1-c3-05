@@ -1,6 +1,7 @@
 from typing import Annotated
 
-from fastapi import Depends, Header
+from fastapi import Depends, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -9,6 +10,24 @@ from app.core.security import hash_guest_token
 from app.db.base import utc_now
 from app.db.database import get_db
 from app.models import LoginSession, User
+
+
+bearer_scheme = HTTPBearer(
+    auto_error=False,
+    description="게스트 생성 시 받은 guest_token 또는 회원 가입/로그인 시 받은 access_token을 입력하세요.",
+)
+
+
+def get_authorization_header(
+    request: Request,
+    _credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+) -> str | None:
+    # Advertise the Bearer scheme in Swagger, but preserve the raw header so
+    # session validation can distinguish missing and malformed credentials.
+    return request.headers.get("authorization")
+
+
+AuthorizationHeader = Annotated[str | None, Depends(get_authorization_header)]
 
 
 def resolve_session(db: Session, authorization: str | None) -> LoginSession:
@@ -24,7 +43,7 @@ def resolve_session(db: Session, authorization: str | None) -> LoginSession:
 
 
 def get_current_session(
-    authorization: Annotated[str | None, Header()] = None,
+    authorization: AuthorizationHeader,
     db: Session = Depends(get_db),
 ) -> LoginSession:
     return resolve_session(db, authorization)

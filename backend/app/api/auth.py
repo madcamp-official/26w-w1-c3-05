@@ -1,10 +1,10 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Response
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_current_session, resolve_session
+from app.api.dependencies import AuthorizationHeader, get_current_session, resolve_session
 from app.core.exceptions import AppException
 from app.db.database import get_db
 from app.models import LoginSession, User
@@ -15,9 +15,9 @@ router = APIRouter(prefix="/auth", tags=["Auth"])
 Database = Annotated[Session, Depends(get_db)]
 
 
-@router.post("/signup", status_code=201)
+@router.post("/signup", status_code=201, openapi_extra={"security": [{}]})
 def signup(body: SignupBody, db: Database,
-           authorization: Annotated[str | None, Header()] = None) -> AccessResponse:
+           authorization: AuthorizationHeader) -> AccessResponse:
     # Serialize guest conversion so two requests cannot claim the same old token.
     password_hash = PASSWORDS.hash(body.password)
     db.connection().exec_driver_sql("BEGIN IMMEDIATE")
