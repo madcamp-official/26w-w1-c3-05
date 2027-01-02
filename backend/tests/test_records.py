@@ -64,7 +64,7 @@ def test_record_response_and_retry(client):
     body = play(judgment="GOOD")
     saved = save(client, body)
     r = saved["record"]
-    assert r["score"] == 50_000 and r["accuracy"] == 50 and r["grade"] == "D"
+    assert r["score"] == 50_000 and r["accuracy"] == 50 and r["grade"] == "F"
     assert r["final_gauge"] == 70 and r["max_combo"] == 10 and r["result"] == "CLEAR"
     assert r["counts"] == dict(GOOD=10, PERFECT=0, GREAT=0, WRONG=0, MISS=0)
     assert r["played_at"].endswith("Z") and r["play_id"] == body["play_id"]
@@ -94,7 +94,7 @@ def test_order_conflict_and_other_user(client):
 
 def test_game_over_and_best(client):
     query = {"difficulty": "normal"}
-    over = save(client, play(judgments=["MISS"] + ["EXTRA"] * 43))
+    over = save(client, play(judgments=["MISS"] + ["EXTRA"] * 30))
     assert over["record"]["result"] == "GAME_OVER"
     assert not over["is_new_best"] and not over["is_new_instrument_best"]
     assert client.get(BEST, params=query).json() == {"best": None}
@@ -105,7 +105,7 @@ def test_game_over_and_best(client):
     assert other["previous_best_score"] == 100_000 and other["previous_instrument_best_score"] is None
     assert save(client, play(difficulty="hard", judgment="GOOD"))["is_new_best"]
     assert not save(client, play())["is_new_best"]
-    later = save(client, play(judgments=["MISS"] + ["EXTRA"] * 43))
+    later = save(client, play(judgments=["MISS"] + ["EXTRA"] * 30))
     assert later["previous_best_score"] == later["previous_instrument_best_score"] == 100_000
     assert client.get(BEST, params=query).json()["best"] == top["record"]
     query["instrument"] = "violin"
@@ -117,7 +117,7 @@ def test_paging(client):
     a = save(client, play())["record"]
     save(client, play("violin"))
     save(client, play(difficulty="hard"))
-    b = save(client, play(judgments=["MISS"] + ["EXTRA"] * 43))["record"]
+    b = save(client, play(judgments=["MISS"] + ["EXTRA"] * 30))["record"]
     for page, expected in enumerate(([b], [a], []), 1):
         params = dict(instrument="piano", difficulty="normal", page=page, size=1)
         assert client.get(ME, params=params).json() == dict(
@@ -306,9 +306,9 @@ def test_extra_hits_and_independent_best(client):
     assert not other["my_best"]["is_perfect_play"]
     assert save(client, play())["my_best"]["is_perfect_play"]
     assert client.get(ME+"/bests", params={"song_id":"absent"}).json() == {"items":[]}
-    over = save(client, play(judgments=["EXTRA"]*47))
+    over = save(client, play(judgments=["EXTRA"]*35))
     assert over["record"]["result"] == "GAME_OVER" and over["record"]["score"] == 0
-    assert over["record"]["extra_hits"] == 47
+    assert over["record"]["extra_hits"] == 35
 
 
 def test_catalog_latest_and_immutable(client, tmp_path):
@@ -330,3 +330,27 @@ def test_catalog_latest_and_immutable(client, tmp_path):
     with Session(client.app.state.test_engine) as db:
         with pytest.raises(ValueError, match="cannot change"):
             register_manifest(db, load_manifest(path))
+
+
+def test_song_filters_default_to_all_songs(client):
+    with Session(client.app.state.test_engine) as db:
+        db.add(Song(id="another-song", title="Test", composer="Test", bpm=120, duration_ms=10000))
+        db.flush()
+        db.add(Chart(id="another-piano-normal", song_id="another-song", instrument="piano",
+                     difficulty="normal", version=1, total_notes=10, file_path="scores/test.json"))
+        db.commit()
+
+    original = save(client, play(judgment="GREAT"))["record"]
+    another = save(client, play(chart_id="another-piano-normal"))["record"]
+    assert original["song_id"] == "test" and another["song_id"] == "another-song"
+    assert client.get(ME).json()["total"] == 2
+    assert client.get(ME, params={"song_id": "test"}).json()["items"] == [original]
+    assert len(client.get(ME + "/bests").json()["items"]) == 2
+    assert len(client.get(ME + "/bests", params={"song_id": "test"}).json()["items"]) == 1
+    query = {"difficulty": "normal"}
+    assert client.get(BEST, params=query).json()["best"] == another
+    assert client.get(BEST, params=query | {"song_id": "test"}).json()["best"] == original
+    assert client.get("/api/leaderboard", params=query).json()["items"][0]["score"] == 100000
+    assert client.get("/api/leaderboard", params=query | {"song_id": "test"}).json()["items"][0]["score"] == 80000
+    assert client.get(BEST, params=query | {"song_id": "unknown"}).json() == {"best": None}
+    assert client.get("/api/leaderboard", params=query | {"song_id": "unknown"}).json()["items"] == []

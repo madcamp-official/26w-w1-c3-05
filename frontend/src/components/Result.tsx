@@ -76,6 +76,11 @@ export function Result({ board, over, onRetry, onClose }: Props) {
                 <td>{board.counts[id]}</td>
               </tr>
             ))}
+            <tr data-judgment="EXTRA">
+              <th scope="row">Extra</th>
+              <td aria-hidden="true" />
+              <td>{board.extraHits}</td>
+            </tr>
           </tbody>
         </table>
         <div className="result-actions">

@@ -1,6 +1,6 @@
 from collections import Counter
 
-from app.core.constants import Difficulty, GameResult, Grade, Judgment
+from app.core.constants import GameResult, Grade, Judgment
 from app.schemas.scoring import (
     ChartMetadata,
     JudgmentCounts,
@@ -23,11 +23,14 @@ SCORE_WEIGHT = {
     Judgment.MISS: 0,
 }
 
-# Store gauge in quarter-points so 0.25 changes are exact.
+# Difficulty is determined by chart density and timing windows, not gauge.
 GAUGE_DELTA = {
-    Difficulty.EASY:   {"PERFECT": 8, "GREAT": 4, "GOOD": 0, "WRONG": -32, "MISS": -40, "EXTRA": -8},
-    Difficulty.NORMAL: {"PERFECT": 4, "GREAT": 2, "GOOD": 0, "WRONG": -20, "MISS": -24, "EXTRA": -6},
-    Difficulty.HARD:   {"PERFECT": 2, "GREAT": 1, "GOOD": 0, "WRONG": -12, "MISS": -16, "EXTRA": -4},
+    "PERFECT": 2,
+    "GREAT": 1,
+    "GOOD": 0,
+    "WRONG": -8,
+    "MISS": -10,
+    "EXTRA": -2,
 }
 
 
@@ -42,15 +45,17 @@ def score_from_weight(weight: int, total_notes: int) -> int:
 
 
 def grade_from_score(score: int) -> Grade:
-    if score >= 97_000:
-        return Grade.S
     if score >= 95_000:
-        return Grade.A
+        return Grade.S
     if score >= 90_000:
-        return Grade.B
+        return Grade.A
     if score >= 80_000:
+        return Grade.B
+    if score >= 70_000:
         return Grade.C
-    return Grade.D
+    if score >= 60_000:
+        return Grade.D
+    return Grade.F
 
 
 def calculate_score(request: ScoreCalculationRequest) -> ScoreCalculationResult:
@@ -66,7 +71,7 @@ def calculate_score(request: ScoreCalculationRequest) -> ScoreCalculationResult:
     if sum(j != "EXTRA" for j in request.judgments) > chart.total_notes:
         raise ScoringValidationError("Judgment count exceeds chart note count.")
 
-    gauge = INITIAL_GAUGE * 4
+    gauge = INITIAL_GAUGE
     extra_hits = 0
     weight = 0
     combo = 0
@@ -81,7 +86,7 @@ def calculate_score(request: ScoreCalculationRequest) -> ScoreCalculationResult:
 
         if judged_count == chart.total_notes:
             raise ScoringValidationError("Events cannot continue after the last note.")
-        gauge = max(MIN_GAUGE, min(MAX_GAUGE * 4, gauge + GAUGE_DELTA[request.difficulty][judgment]))
+        gauge = max(MIN_GAUGE, min(MAX_GAUGE, gauge + GAUGE_DELTA[judgment]))
         if judgment == "EXTRA":
             extra_hits += 1
             game_over = gauge == MIN_GAUGE
@@ -117,7 +122,7 @@ def calculate_score(request: ScoreCalculationRequest) -> ScoreCalculationResult:
         accuracy=score / 1000,
         grade=grade_from_score(score).value,
         max_combo=max_combo,
-        final_gauge=0 if game_over else max(1, (gauge + 2) // 4),
+        final_gauge=gauge,
         extra_hits=extra_hits,
         judged_count=judged_count,
         total_notes=chart.total_notes,

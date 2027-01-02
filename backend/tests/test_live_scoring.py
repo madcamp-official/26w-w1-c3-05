@@ -72,7 +72,7 @@ def test_invalid_run(metadata, change):
 
 
 def test_early_game_over(metadata):
-    play = LivePlay(**data(judgments=["PERFECT"] + ["MISS"] * 8 + ["EXTRA"] * 16))
+    play = LivePlay(**data(judgments=["PERFECT"] + ["MISS"] * 8))
     result = score_live_play(play, ChartCatalog([metadata]))
     assert result.result == "GAME_OVER" and result.final_gauge == 0
     assert result.score == 10_000 and result.accuracy == 10
@@ -80,7 +80,7 @@ def test_early_game_over(metadata):
 
 
 def test_last_note_game_over(metadata):
-    play = LivePlay(**data(judgments=["GOOD"] * 3 + ["EXTRA"] * 19 + ["MISS"] * 7))
+    play = LivePlay(**data(judgments=["GOOD"] * 3 + ["MISS"] * 7))
     result = score_live_play(play, ChartCatalog([metadata]))
     assert result.result == "GAME_OVER"
     assert result.judged_count == result.total_notes
@@ -90,4 +90,4 @@ def test_gauge_capped_before_loss(metadata):
     metadata.total_notes = 41
     play = LivePlay(**data(judgments=["PERFECT"] * 40 + ["WRONG"]))
     result = score_live_play(play, ChartCatalog([metadata]))
-    assert result.final_gauge == 95 and result.max_combo == 40
+    assert result.final_gauge == 92 and result.max_combo == 40

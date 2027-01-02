@@ -59,7 +59,7 @@ type Preview = { grade: Grade; feat: Feat | null };
 function sampleBoard(feat: Feat, total: number): Board {
   const great = feat === "perfect" ? 0 : Math.round(total * 0.08);
   const score = Math.round((100000 * (total - great * 0.2)) / total);
-  return { score, combo: total, maxCombo: total, counts: { PERFECT: total - great, GREAT: great, GOOD: 0, WRONG: 0, MISS: 0 }, feat, last: null };
+  return { score, combo: total, maxCombo: total, counts: { PERFECT: total - great, GREAT: great, GOOD: 0, WRONG: 0, MISS: 0 }, judgments: [], extraHits: 0, feat, last: null };
 }
 
 /** 커튼콜 동안 내 자리에서 바라보는 곳. 일어선 객석 */

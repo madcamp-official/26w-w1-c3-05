@@ -2,7 +2,7 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 import type { Mark } from "../components/ScoreSheet";
 import type { ViolinSynth } from "./audio/violinSynth";
 import { Judge } from "./judgment/judge";
-import { type Difficulty, type Feat, type Judgment, RULES, START_GAUGE } from "./judgment/rules";
+import { type Difficulty, type Feat, type Judgment, type JudgmentEvent, RULES, START_GAUGE } from "./judgment/rules";
 import type { Live } from "./scene/Ensemble";
 import { fingeringOf } from "./scene/rig/bowing";
 import { COUNT_IN, countIn } from "./score/backing";
@@ -19,14 +19,17 @@ export type Board = {
   counts: Record<Judgment, number>;
   /** 곡 처음부터 끝까지 친 판의 MAX COMBO·PERFECT PLAY */
   feat: Feat | null;
+  /** 저장 API에 전달할 발생 순서의 판정 이벤트 (EXTRA 포함). */
+  judgments: readonly JudgmentEvent[];
+  extraHits: number;
   /** 마지막 판정. id가 바뀔 때마다 다시 띄운다 */
-  last: { judgment: Judgment | "EXTRA"; id: number; note: JudgedNote | null; pressed: NoteKey | null } | null;
+  last: { judgment: JudgmentEvent; id: number; note: JudgedNote | null; pressed: NoteKey | null } | null;
 };
 
 /** 판정 표시를 붙일 음표. 박자 밖 입력처럼 대상 음표가 없으면 null */
 export type JudgedNote = { noteId: number; key: string };
 
-const EMPTY: Board = { score: 0, combo: 0, maxCombo: 0, counts: { PERFECT: 0, GREAT: 0, GOOD: 0, WRONG: 0, MISS: 0 }, feat: null, last: null };
+const EMPTY: Board = { score: 0, combo: 0, maxCombo: 0, counts: { PERFECT: 0, GREAT: 0, GOOD: 0, WRONG: 0, MISS: 0 }, judgments: [], extraHits: 0, feat: null, last: null };
 const WRONG_DURATION = 0.3;
 const INPUT_GRACE = 0.05;
 /** 대신 내는 음에 넘길 때 겹치는 시간과, 늦게 쳐도 내 음이 내는 가장 짧은 길이(초) */
@@ -69,11 +72,11 @@ export function usePerformance({ synth, live, setGauge, practice = false }: Opti
   }, []);
 
   const report = useCallback(
-    (last: Judgment | "EXTRA", index = -1, pressed: NoteKey | null = null) => {
+    (last: JudgmentEvent, index = -1, pressed: NoteKey | null = null) => {
       const j = judge.current!;
       const judged = chart[first.current + index];
       const note = index >= 0 && judged?.key ? { noteId: judged.noteId, key: judged.key } : null;
-      setBoard({ score: j.score, combo: j.combo, maxCombo: j.maxCombo, counts: { ...j.counts }, feat: first.current === 0 ? j.feat : null, last: { judgment: last, id: ++lastId.current, note, pressed } });
+      setBoard({ score: j.score, combo: j.combo, maxCombo: j.maxCombo, counts: { ...j.counts }, judgments: [...j.judgments], extraHits: j.extraHits, feat: first.current === 0 ? j.feat : null, last: { judgment: last, id: ++lastId.current, note, pressed } });
       live.current.gauge = j.gauge;
       setGauge(j.gauge);
     },
@@ -193,9 +196,19 @@ export function usePerformance({ synth, live, setGauge, practice = false }: Opti
         void synth.tap(pitch, duration, hold);
       };
       const heard = synth.heard;
-      const hit = state.current === "playing" && heard !== null ? judge.current?.press(key.key, heard - delay) : null;
-      // 연주 중이 아니거나 박을 세는 동안에는 자유롭게 소리를 낸다
+      const j = state.current === "playing" && heard !== null ? judge.current : null;
+      const before = j?.judgments.length ?? 0;
+      const hit = j && heard !== null ? j.press(key.key, heard - delay) : null;
+      // press()가 먼저 지난 음표를 MISS 처리하다가 종료하면 hit는 null일 수 있다.
+      // 이 경우에도 마지막 판정과 기록 배열을 결과 상태에 반영한다.
       if (!hit) {
+        if (j && j.judgments.length !== before) report("MISS", j.results.lastIndexOf("MISS"));
+        if (j?.over) {
+          over();
+          return;
+        }
+        if (j?.done) return;
+        // 곡 시작 전/연주 외에는 자유롭게 소리를 낸다.
         if (state.current !== "listening") sound(key.pitch, FREE_DURATION, key.fingering);
         return;
       }
