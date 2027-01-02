@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { COUNT_IN } from "../game/score/backing";
 import type { KeyNote } from "../game/score/keys";
 import { laneRect } from "../game/score/lanes";
-import type { NoteKey } from "../game/score/types";
 import type { Board } from "../game/usePerformance";
 import { FOOT } from "./FallingNotes";
 import "./Judgment.css";
@@ -11,15 +10,18 @@ const WORDS = { PERFECT: "Perfect", GREAT: "Great", GOOD: "Good", WRONG: "Wrong"
 
 type Spot = { x: number; y: number };
 
-/** 판정한 음표가 화면에 있는 자리를 판(.sheet) 기준 좌표로 찾는다. 안 보이면 null */
-function spotOf(panel: Element, note: { noteId: number; key: string }, keys: KeyNote[]): Spot | null {
+/** 이펙트가 번질 자리를 판(.sheet) 기준 좌표로 찾는다. 레인 화면은 누른 키의 판정선, 악보 화면은 판정한 음표. 없으면 null */
+function spotOf(panel: Element, { note, pressed }: NonNullable<Board["last"]>, keys: KeyNote[]): Spot | null {
   const origin = panel.getBoundingClientRect();
   const lanes = panel.querySelector<HTMLCanvasElement>("canvas.falling");
   if (lanes) {
+    // 놓친 음표처럼 누른 키가 없으면 번지지 않는다
+    if (!pressed) return null;
     const box = lanes.getBoundingClientRect();
-    const lane = laneRect(note.key as NoteKey, box.width, keys);
+    const lane = laneRect(pressed, box.width, keys);
     return { x: box.left - origin.left + lane.x + lane.width / 2, y: box.bottom - origin.top - FOOT };
   }
+  if (!note) return null;
   const glyph = panel.querySelector(`[data-note="${note.noteId}"]`);
   const head = (glyph?.querySelector(".vf-notehead") ?? glyph)?.getBoundingClientRect();
   if (!head?.width) return null;
@@ -52,7 +54,7 @@ export function Judgment({ countdown, last, keys }: Props) {
 
   useLayoutEffect(() => {
     const panel = layer.current?.parentElement;
-    setSpot(panel && last?.note ? spotOf(panel, last.note, keys) : null);
+    setSpot(panel && last ? spotOf(panel, last, keys) : null);
     setCenter(panel ? laneCenter(panel) : null);
   }, [last, keys]);
 
