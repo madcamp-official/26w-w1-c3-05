@@ -32,10 +32,9 @@ export function Hud({ score, combo, gauge, mood, progress, status, onPause, onRe
       <section className="hud-box hud-patience" data-mood={mood}>
         <header>
           <span>단원 인내심</span>
-          <span className="hud-mood">{MOOD_LABEL[mood]}</span>
           <b>{shown}</b>
         </header>
-        <div className="hud-bar" role="meter" aria-label="단원 인내심" aria-valuemin={0} aria-valuemax={100} aria-valuenow={shown}>
+        <div className="hud-bar" role="meter" aria-label="단원 인내심" aria-valuemin={0} aria-valuemax={100} aria-valuenow={shown} aria-valuetext={`${shown} ${MOOD_LABEL[mood]}`}>
           <i style={{ width: `${gauge}%` }} />
         </div>
       </section>
