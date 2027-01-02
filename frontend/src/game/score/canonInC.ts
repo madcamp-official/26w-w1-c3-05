@@ -34,7 +34,14 @@ const BARS = [
 
 const BEATS = { w: 4, h: 2, "4": 1, "8": 0.5, "16": 0.25 } as const;
 export type NoteValue = keyof typeof BEATS;
-export type ChartNote = Note & { value: NoteValue; beat: number };
+export type ChartNote = Note & {
+  value: NoteValue;
+  beat: number;
+  /** 팀파니 롤. 한 번 눌러 음 길이만큼 굴리고, 점점 세게 또는 여리게 친다 */
+  roll?: "cresc" | "dim";
+  /** 팀파니를 치는 세기. 0~1이고 없으면 1 */
+  level?: number;
+};
 
 export const BPM = 66;
 export const BEAT = 60 / BPM;

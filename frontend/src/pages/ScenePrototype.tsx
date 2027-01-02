@@ -10,12 +10,13 @@ import { ScoreSheet } from "../components/ScoreSheet";
 import { SOUNDS, type Sound } from "../game/audio/violinSamples";
 import { ViolinSynth } from "../game/audio/violinSynth";
 import { APPLAUSE, type Grade, RESULT_DELAY, starersOf } from "../game/curtain";
+import { INSTRUMENTS, type Instrument } from "../game/instruments";
 import { type Difficulty, RULES, gradeOf } from "../game/judgment/rules";
 import { type Live, Me, Musician } from "../game/scene/Ensemble";
 import { CONDUCTOR, MY_EYE, OTHER_SEATS, violinSeats } from "../game/scene/layout";
 import { Hall } from "../game/scene/props/Hall";
 import { MOOD_LABEL, moodOf } from "../game/scene/rig/gaze";
-import { KEY_NOTES, codeOf, keyNoteOf } from "../game/score/keys";
+import { codeOf, keyNoteOf } from "../game/score/keys";
 import { usePerformance } from "../game/usePerformance";
 import "../theme.css";
 import "./ScenePrototype.css";
@@ -133,10 +134,13 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
   const [pressed, setPressed] = useState<string | null>(null);
   /** 연주 화면. 기본은 떨어지는 노트이고 ?mode=sheet 이면 악보로 연다 */
   const [mode, setMode] = useState<"notes" | "sheet">(query.get("mode") === "sheet" ? "sheet" : "notes");
+  /** 내가 연주하는 악기. ?play=timpani 이면 팀파니로 연다 */
+  const [instrument, setInstrument] = useState<Instrument>(query.get("play") === "timpani" ? "timpani" : "violin");
+  const { keys, clef } = INSTRUMENTS[instrument];
   const live = useRef<Live>({ songTime: null, gauge, glanceUntil: -1, clock: 0, manual: null, curtain: null });
   const seats = useMemo(() => [...violinSeats(violins), ...OTHER_SEATS], [violins]);
   const mood = moodOf(gauge);
-  const game = usePerformance({ synth, live, setGauge, practice });
+  const game = usePerformance({ instrument, synth, live, setGauge, practice });
   const { status, board, start, stop, pause, resume, press } = game;
   const busy = status === "playing" || status === "paused";
   const time = useCallback(() => frozenTime ?? synth.heard, [synth]);
@@ -213,7 +217,7 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
         else if (status === "listening") stop();
         return;
       }
-      const note = keyNoteOf(e.code);
+      const note = keyNoteOf(e.code, keys);
       if (!note) return;
       e.preventDefault();
       if (e.repeat) return;
@@ -230,7 +234,7 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", blur);
     };
-  }, [status, away, start, stop, pause, resume, press]);
+  }, [status, away, keys, start, stop, pause, resume, press]);
 
   return (
     <main className="proto">
@@ -244,7 +248,8 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
           {seats.map((seat) => (
             <Musician key={seat.id} seat={seat} live={live} />
           ))}
-          <Me live={live} firstPerson={view === "seat"} />
+          {/* 팀파니를 치는 내 모습은 아직 없어서, 바이올린을 든 몸만 숨긴다 */}
+          {instrument === "violin" && <Me live={live} firstPerson={view === "seat"} />}
         </Suspense>
         <CameraRig view={view} />
         <LookUp live={live} active={view === "seat" && !cam} />
@@ -270,9 +275,9 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
         {game.failed && <p role="alert">음원을 불러오지 못했어요. 새로고침해 주세요.</p>}
         <div className="stage">
           {mode === "notes" ? (
-            <FallingNotes chart={game.chart} time={time} markOf={game.markOf} preview={game.from} pressed={pressed} />
+            <FallingNotes keys={keys} chart={game.chart} time={time} markOf={game.markOf} preview={game.from} pressed={pressed} />
           ) : (
-            <ScoreSheet chart={game.chart} time={time} markOf={game.markOf} hints={hints} preview={game.from} />
+            <ScoreSheet clef={clef} chart={game.chart} time={time} markOf={game.markOf} hints={hints} preview={game.from} />
           )}
           {status === "paused" && (
             <div className="overlay">
@@ -308,6 +313,23 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
             >
               {status === "listening" ? "듣기 멈추기" : "악보 들어보기"}
             </button>
+            <label>
+              악기
+              <select
+                value={instrument}
+                onChange={(e) => {
+                  setPreview(null);
+                  setInstrument(e.target.value as Instrument);
+                  e.target.blur();
+                }}
+              >
+                {Object.entries(INSTRUMENTS).map(([id, { label }]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
             <label>
               화면
               <select
@@ -350,7 +372,7 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
                 자판 힌트
               </label>
             )}
-            <label>
+            {instrument === "violin" && <label>
               바이올린 소리
               <select
                 defaultValue={synth.sound}
@@ -366,11 +388,11 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
                   </option>
                 ))}
               </select>
-            </label>
+            </label>}
             <button onClick={onExit}>처음 화면</button>
           </footer>
         )}
-        <Judgment countdown={game.countdown} last={board.last} />
+        <Judgment countdown={game.countdown} last={board.last} keys={keys} />
         {(status === "over" || (status === "clear" && revealed)) && <Result board={board} over={status === "over"} onRetry={start} onClose={stop} />}
       </section>
 
@@ -496,8 +518,8 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
 
       {/* 노트 화면에는 레인 아래에 키가 적혀 있다 */}
       <ul className="keys" hidden={mode === "notes" || away}>
-        {KEY_NOTES.map((k) => (
-          <li key={k.key} className={pressed === k.key ? "on" : ""}>
+        {keys.map((k, i) => (
+          <li key={k.key} className={`${pressed === k.key ? "on" : ""}${i === keys.length / 2 ? " right" : ""}`}>
             <b>{k.key}</b>
             {k.name}
           </li>
