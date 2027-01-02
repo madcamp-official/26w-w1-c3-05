@@ -34,7 +34,7 @@ export function Title({ account, settings, onPlay, onGuest, onPractice, onRankin
           <button onClick={onPractice}>연습하기</button>
           <button onClick={onRanking}>랭킹 보기</button>
         </nav>
-        {account.user ? <button className="title-guest-link" onClick={onGuest}>게스트로 게임 시작 · 랭킹 제외</button> : <p className="title-note">게스트 연주는 랭킹에 반영되지 않습니다. 랭킹 조회는 가능해요.</p>}
+        {account.user ? <button className="title-guest-link" onClick={onGuest}>게스트로 게임 시작</button> : <p className="title-note">게스트 연주는 끝난 뒤 로그인하거나 가입하면 랭킹에 올릴 수 있어요.</p>}
       </div>
       {mode === "settings" && <SettingsDialog account={account} settings={settings} onClose={() => setMode(null)} />}
       {mode && mode !== "settings" && <AuthForm key={mode} mode={mode} onMode={setMode} account={account} onClose={() => setMode(null)} />}
