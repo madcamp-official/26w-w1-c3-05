@@ -7,7 +7,15 @@ export type Backing = { pitch: string; time: number; duration: number; gain: num
 /** 다른 악기들의 합주. 악보 0초에서 시작하고, 만드는 법은 scripts/make_backing.py */
 const BACKING_URL = "/audio/canon/backing.mp3";
 /** 내 바이올린이 앞에 들리도록 합주는 낮춰 둔다 */
-const BACKING_GAIN = 0.32;
+const BACKING_GAIN = 0.53;
+/** 대신 연주해 주는 음의 크기. 내가 치는 음(1)보다 조금 작고, 낮춰 둔 합주보다는 앞에 들린다 */
+const AUTO_GAIN = 0.7;
+/**
+ * 연주 중에는 대신 내는 음을 악보보다 이만큼(초) 더 끌어, 다음 음을 치기까지의 틈을 메운다.
+ * 다음 음을 치면 바로 끊는다. 다만 막 시작한 음이 사라지지 않게 AUTO_MIN초는 낸다.
+ */
+const AUTO_HOLD = 0.15;
+const AUTO_MIN = 0.15;
 /** 틀린 키를 쳤을 때. 그 키의 음과 살짝 어긋난 음을 짧게 겹쳐 거슬리게 만든다. 반음 단위와 크기 */
 const SOUR = [
   { shift: -0.35, gain: 0.7 },
@@ -45,6 +53,8 @@ export class ViolinSynth {
   private session = 0;
   private tapToken = 0;
   private tapped: GainNode | null = null;
+  /** 연주 중에 대신 내려고 예약한 음. at은 시작하는 오디오 시각 */
+  private autos: { gain: GainNode; at: number }[] = [];
 
   private ensure() {
     if (!this.ctx) {
@@ -87,19 +97,20 @@ export class ViolinSynth {
   }
 
   /**
-   * 합주와 박 세기 소리를 예약한다. from은 시작할 악보 시각(초)이고, lead초 뒤에 그 지점이 된다.
+   * 합주와 박 세기 소리, 대신 연주해 주는 바이올린 음(auto)을 예약한다. from은 시작할 악보 시각(초)이고, lead초 뒤에 그 지점이 된다.
    * 준비하는 사이에 stop이 불리면 false
    */
-  async accompany(events: Backing[], lead: number, from = 0) {
+  async accompany(events: Backing[], lead: number, from = 0, auto: Note[] = []) {
     this.stop();
     const session = this.session;
     const { ctx } = this.ensure();
-    const [{ backing }] = await Promise.all([this.load(), ctx.resume()]);
+    const [tracks] = await Promise.all([this.load(), ctx.resume()]);
     if (session !== this.session) return false;
     this.origin = ctx.currentTime + lead - from;
     for (const e of events) this.pluck(e, this.origin + from + e.time);
+    this.autos = this.schedule(tracks, auto, from, AUTO_GAIN, AUTO_HOLD);
     const source = ctx.createBufferSource();
-    source.buffer = backing;
+    source.buffer = tracks.backing;
     const gain = ctx.createGain();
     gain.gain.value = BACKING_GAIN;
     source.connect(gain).connect(ctx.destination);
@@ -118,15 +129,34 @@ export class ViolinSynth {
     void this.ctx?.resume();
   }
 
-  /** 합주와 함께 악보의 바이올린을 자동으로 연주한다. from은 시작할 악보 시각(초) */
-  async start(score: Note[], length: number, onEnd: () => void, from = 0) {
+  /** 합주와 함께 악보의 바이올린을 자동으로 연주한다. auto는 조금 작게 낸다. from은 시작할 악보 시각(초) */
+  async start(score: Note[], length: number, onEnd: () => void, from = 0, auto: Note[] = []) {
     if (!(await this.accompany([], 0.6, from))) return; // 오디오를 준비하는 사이에 멈춤을 누른 경우
     const tracks = await this.load();
-    for (const note of score) {
-      if (note.startTime < from) continue;
-      for (const s of note.sounds) this.note(tracks, s.pitch, this.origin! + note.startTime + s.offset, s.duration);
-    }
+    this.schedule(tracks, score, from);
+    this.schedule(tracks, auto, from, AUTO_GAIN); // 듣기에서는 끊을 입력이 없으니 악보 길이대로 낸다
     this.timers.push(window.setTimeout(onEnd, (length - from + 2) * 1000));
+  }
+
+  private schedule(tracks: Tracks, notes: Note[], from: number, gain = 1, hold = 0) {
+    return notes
+      .filter((note) => note.startTime >= from)
+      .flatMap((note) =>
+        note.sounds.map((s) => {
+          const at = this.origin! + note.startTime + s.offset;
+          return { at, gain: this.note(tracks, s.pitch, at, s.duration + hold, { gain }) };
+        }),
+      );
+  }
+
+  /** 내 음이 나오면 끌고 있던 대신 내는 음을 끊는다. 아직 시작하지 않은 음은 건드리지 않는다 */
+  private cutAutos(t: number) {
+    for (const { gain, at } of this.autos) {
+      if (at > t - 0.05 || at < t - 1) continue;
+      const cut = Math.max(t, at + AUTO_MIN);
+      gain.gain.cancelScheduledValues(cut);
+      gain.gain.setTargetAtTime(0, cut, 0.012);
+    }
   }
 
   stop() {
@@ -135,6 +165,7 @@ export class ViolinSynth {
     this.timers = [];
     this.playing.forEach((o) => o.stop());
     this.playing.clear();
+    this.autos = [];
     this.origin = null;
     if (this.ctx?.state === "suspended") void this.ctx.resume();
   }
@@ -148,6 +179,7 @@ export class ViolinSynth {
     const t = ctx.currentTime;
     this.tapped?.gain.cancelScheduledValues(t);
     this.tapped?.gain.setTargetAtTime(0, t, 0.012);
+    this.cutAutos(t);
     this.tapped = this.note(tracks, pitch, t, duration);
   }
 
@@ -160,6 +192,7 @@ export class ViolinSynth {
     const t = ctx.currentTime;
     this.tapped?.gain.cancelScheduledValues(t);
     this.tapped?.gain.setTargetAtTime(0, t, 0.012);
+    this.cutAutos(t);
     const voices = SOUR.map((v) => this.note(tracks, pitch, t, SOUR_LENGTH, v));
     this.tapped = voices[0];
     // 다음 음을 치면 어긋난 쪽도 끊겨야 해서 스스로 짧게 끝나게 둔다

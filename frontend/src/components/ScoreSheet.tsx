@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Articulation, Barline, Beam, Formatter, Modifier, Renderer, Stave, StaveHairpin, StaveNote, Voice } from "vexflow/bravura";
 import { COUNT_IN } from "../game/score/backing";
-import { BEAT, type ChartNote, DOUBLE_BAR_AFTER, DYNAMICS, HAIRPINS, LINES, chart } from "../game/score/canonInC";
+import { BEAT, type ChartNote, DOUBLE_BAR_AFTER, DYNAMICS, HAIRPINS, LINES } from "../game/score/canonInC";
 
 export type Mark = "hit" | "fail" | null;
 
@@ -21,12 +21,14 @@ type Drawn = {
 
 const toStaveNote = (n: ChartNote) => new StaveNote({ keys: [`${n.pitch[0].toLowerCase()}/${n.pitch[1]}`], duration: n.value, autoStem: true });
 
+const isBeamed = (n: ChartNote) => n.value === "8" || n.value === "16";
+
 /** 8분음표만 있는 마디는 두 박씩, 나머지는 한 박씩 잇는다. 원본 악보와 같다. */
 function beamGroups(notes: ChartNote[], drawn: StaveNote[]) {
   const span = notes.every((n) => n.value === "8") ? 2 : 1;
   const groups = new Map<number, StaveNote[]>();
   notes.forEach((n, i) => {
-    if (n.value !== "8" && n.value !== "16") return;
+    if (!isBeamed(n)) return;
     const key = Math.floor(n.beat / span);
     groups.set(key, [...(groups.get(key) ?? []), drawn[i]]);
   });
@@ -40,7 +42,7 @@ function svgElement<K extends keyof SVGElementTagNameMap>(svg: SVGSVGElement, ta
   return el;
 }
 
-function drawLine(root: HTMLDivElement, [first, last]: [number, number], glyphs: (SVGElement | undefined)[]): Drawn {
+function drawLine(root: HTMLDivElement, chart: ChartNote[], [first, last]: [number, number], glyphs: (SVGElement | undefined)[]): Drawn {
   const renderer = new Renderer(root, Renderer.Backends.SVG);
   renderer.resize(WIDTH, HEIGHT);
   const ctx = renderer.getContext();
@@ -144,6 +146,8 @@ const xAt = (anchors: Drawn["anchors"], t: number) => {
 };
 
 type Props = {
+  /** 난이도에 따라 고른 악보 */
+  chart: ChartNote[];
   /** 지금 악보 시각(초). 연주 중이 아니면 null */
   time: () => number | null;
   markOf: (noteId: number, time: number | null) => Mark;
@@ -153,7 +157,7 @@ type Props = {
 };
 
 /** 두 줄 악보. 지금 줄과 다음 줄을 보여주고 판정선이 따라간다. 프레임마다 React를 다시 그리지 않는다. */
-export function ScoreSheet({ time, markOf, hints, preview }: Props) {
+export function ScoreSheet({ chart, time, markOf, hints, preview }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const latest = useRef({ time, markOf, preview });
   latest.current = { time, markOf, preview };
@@ -171,7 +175,7 @@ export function ScoreSheet({ time, markOf, hints, preview }: Props) {
         const glyphs: (SVGElement | undefined)[] = [];
         const lines = LINES.map((range) => {
           const root = el.appendChild(document.createElement("div"));
-          return drawLine(root, range, glyphs);
+          return drawLine(root, chart, range, glyphs);
         });
         const marks: Mark[] = chart.map(() => null);
         const tick = () => {
@@ -209,7 +213,7 @@ export function ScoreSheet({ time, markOf, hints, preview }: Props) {
       gone = true;
       cancelAnimationFrame(frame);
     };
-  }, []);
+  }, [chart]);
 
   return (
     <>

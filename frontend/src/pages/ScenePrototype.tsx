@@ -197,9 +197,9 @@ export function ScenePrototype() {
         {game.failed && <p role="alert">음원을 불러오지 못했어요. 새로고침해 주세요.</p>}
         <div className="stage">
           {mode === "notes" ? (
-            <FallingNotes time={time} markOf={game.markOf} preview={game.from} pressed={pressed} />
+            <FallingNotes chart={game.chart} time={time} markOf={game.markOf} preview={game.from} pressed={pressed} />
           ) : (
-            <ScoreSheet time={time} markOf={game.markOf} hints={hints} preview={game.from} />
+            <ScoreSheet chart={game.chart} time={time} markOf={game.markOf} hints={hints} preview={game.from} />
           )}
           {status === "paused" && (
             <div className="overlay">
@@ -267,7 +267,7 @@ export function ScenePrototype() {
               </select>
             </label>
             <label>
-              판정
+              난이도
               <select
                 value={game.level}
                 onChange={(e) => {

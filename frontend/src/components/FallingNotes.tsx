@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { chart } from "../game/score/canonInC";
+import type { ChartNote } from "../game/score/canonInC";
 import { KEY_NOTES } from "../game/score/keys";
 import { APPROACH, laneRect, noteY } from "../game/score/lanes";
 import type { Mark } from "./ScoreSheet";
@@ -10,6 +10,8 @@ const HANDS = { left: "#d9b25a", right: "#f1ead8" };
 const handOf = (index: number) => (index < 4 ? HANDS.left : HANDS.right);
 
 type Props = {
+  /** 난이도에 따라 고른 악보 */
+  chart: ChartNote[];
   /** 지금 악보 시각(초). 연주 중이 아니면 null */
   time: () => number | null;
   markOf: (noteId: number, time: number | null) => Mark;
@@ -19,11 +21,11 @@ type Props = {
   pressed: string | null;
 };
 
-/** 원곡 악보의 음표를 7개 레인으로 내려보낸다. 프레임마다 React를 다시 그리지 않고 캔버스에 그린다. */
-export function FallingNotes({ time, markOf, preview, pressed }: Props) {
+/** 난이도에 맞는 악보의 음표를 7개 레인으로 내려보낸다. 프레임마다 React를 다시 그리지 않고 캔버스에 그린다. */
+export function FallingNotes({ chart, time, markOf, preview, pressed }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const latest = useRef({ time, markOf, preview, pressed });
-  latest.current = { time, markOf, preview, pressed };
+  const latest = useRef({ chart, time, markOf, preview, pressed });
+  latest.current = { chart, time, markOf, preview, pressed };
 
   useEffect(() => {
     const el = canvas.current!;
@@ -31,7 +33,7 @@ export function FallingNotes({ time, markOf, preview, pressed }: Props) {
     let frame = 0;
     const draw = () => {
       frame = requestAnimationFrame(draw);
-      const { time, markOf, preview, pressed } = latest.current;
+      const { chart, time, markOf, preview, pressed } = latest.current;
       const width = el.clientWidth;
       const height = el.clientHeight;
       const ratio = window.devicePixelRatio || 1;
