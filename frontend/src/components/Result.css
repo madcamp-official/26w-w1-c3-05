@@ -90,7 +90,7 @@
   width: 100%;
   border-bottom: 1px dotted #b9a67a;
 }
-/* 판정 색(--judge)을 흰 종이에서 읽히게 짙게 */
+/* 판정별 색. 흰 종이에서 읽히게 짙게 */
 .result-counts [data-judgment="PERFECT"] {
   --print: #96700f;
 }

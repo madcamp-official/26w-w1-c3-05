@@ -4,14 +4,10 @@
 @import "@fontsource/cormorant-garamond/500-italic.css";
 @import "@fontsource/cormorant-garamond/700.css";
 @import "@fontsource/cormorant-garamond/700-italic.css";
-/* 판정 글자와 결과 화면: 리듬게임식의 기울어진 굵은 글꼴 */
-@import "@fontsource/exo-2/700-italic.css";
-@import "@fontsource/exo-2/900-italic.css";
 
 :root {
   --display: "Cormorant Garamond", "Gowun Batang", Georgia, serif;
   --text: "Gowun Batang", "Apple SD Gothic Neo", "Malgun Gothic", serif;
-  --score: "Exo 2", "Gowun Batang", system-ui, sans-serif;
   --navy: #131c3f;
   --ink: #141a33;
   --paper: #fdfcf9;
@@ -20,22 +16,4 @@
   --cream: #f1e2b8;
   --wine: #8c1c30;
   --foil: linear-gradient(160deg, #fbeab0, #b98a2e 60%, #f0d384);
-}
-
-/* 판정별 색. 플레이 중 글자와 결과 화면이 같이 쓴다 */
-[data-judgment="PERFECT"] {
-  --judge: #ffd54a;
-}
-[data-judgment="GREAT"] {
-  --judge: #4fb4ff;
-}
-[data-judgment="GOOD"] {
-  --judge: #a6e84a;
-}
-[data-judgment="WRONG"] {
-  --judge: #ff9f45;
-}
-[data-judgment="MISS"],
-[data-judgment="EXTRA"] {
-  --judge: #ff5a6e;
 }
