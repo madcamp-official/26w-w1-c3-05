@@ -31,7 +31,7 @@ npm run build
 | `src/game/scene/rig/MusicianRig.ts` | 모든 단원이 함께 쓰는 뼈대. 앉기, 서기, 팔 IK, 손가락 |
 | `src/game/scene/rig/appearance.ts` | 머리 모양, 수염, 안경, 나비넥타이, 얼굴형, 키 |
 | `src/game/score/canonInC.ts` | 캐논 33마디의 음표 데이터와 빠르기(♩=66), 줄 나눔 |
-| `src/game/score/keys.ts` | 일곱 키의 음과 바이올린 운지 |
+| `src/game/score/keys.ts` | 여덟 키의 음과 바이올린 운지 |
 | `src/game/score/backing.ts` | 시작 전 박 세기 |
 | `public/audio/violin/soft.mp3`, `public/audio/violin/cc0.mp3`, `public/audio/canon/violin.mp3`, `src/game/audio/violinSamples.ts` | 키를 칠 때 내는 바이올린 음. 부드러운 녹음(CC0, 기본), 센 녹음(CC0), 팀 녹음에서 분리한 것 중에 고른다 |
 | `public/audio/canon/backing.mp3` | 다른 악기(피아노, 마림바, 플루트, 베이스)의 합주. `data/`의 V1 녹음에서 악기 음을 뽑아 이 악보에 맞췄다 |

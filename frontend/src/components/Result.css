@@ -1,0 +1,136 @@
+/* 악보·레인 판 안에만 띄워서 오케스트라 장면은 가리지 않는다 */
+.sheet:has(.result-screen) .stage {
+  min-height: clamp(330px, 46vh, 420px);
+}
+.result-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  overflow: auto;
+  padding: 8px;
+  border-radius: inherit;
+  background: #fbf7ec;
+  color: var(--ink);
+  font-family: var(--text);
+  text-align: center;
+  animation: result-in 0.5s ease-out;
+}
+/* 속지의 금색 이중 테두리 */
+.result-page {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  border: 3px double #b08a36;
+  padding: 4px;
+}
+.result-page p {
+  margin: 0;
+}
+.result-eyebrow {
+  color: #6b5a32;
+  font: italic 500 15px var(--display);
+}
+.result-eyebrow.over {
+  color: var(--wine);
+  font-weight: 700;
+  font-size: 18px;
+}
+.result-medal {
+  --grade: #6e7077;
+  display: grid;
+  place-items: center;
+  width: clamp(68px, 11vh, 100px);
+  aspect-ratio: 1;
+  margin: 10px 0 7px;
+  border: 1px solid #b08a36;
+  border-radius: 50%;
+  outline: 1px solid #b08a36;
+  outline-offset: 5px;
+  color: var(--grade);
+}
+.result-medal span {
+  font: 700 clamp(52px, 8.5vh, 78px) / 1 var(--display);
+  translate: 0 -0.05em;
+}
+.result-medal[data-grade="S"] {
+  --grade: #a87a12;
+}
+.result-medal[data-grade="A"] {
+  --grade: #1f4e8c;
+}
+.result-medal[data-grade="B"] {
+  --grade: #4d7a24;
+}
+.result-score {
+  font: 700 clamp(26px, 4vh, 34px) / 1.1 var(--display);
+}
+.result-meta {
+  font-size: 12px;
+}
+.result-counts {
+  width: 230px;
+  margin-top: 4px;
+  border-collapse: collapse;
+  font: 700 16px/1.15 var(--display);
+}
+.result-counts th {
+  color: var(--print);
+  font-style: italic;
+  text-align: left;
+}
+.result-counts td {
+  padding: 0;
+  text-align: right;
+}
+/* 이름과 수를 잇는 점선 */
+.result-counts td[aria-hidden] {
+  width: 100%;
+  border-bottom: 1px dotted #b9a67a;
+}
+/* 판정별 색. 흰 종이에서 읽히게 짙게 */
+.result-counts [data-judgment="PERFECT"] {
+  --print: #96700f;
+}
+.result-counts [data-judgment="GREAT"] {
+  --print: #1f4e8c;
+}
+.result-counts [data-judgment="GOOD"] {
+  --print: #4d7a24;
+}
+.result-counts [data-judgment="WRONG"] {
+  --print: #b0601c;
+}
+.result-counts [data-judgment="MISS"] {
+  --print: var(--wine);
+}
+.result-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+.sheet .result-actions button {
+  min-height: 30px;
+  padding: 0 18px;
+  border: 1px solid var(--navy);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--navy);
+  font: 700 13px var(--text);
+}
+.sheet .result-actions button.primary {
+  background: var(--navy);
+  color: var(--cream);
+}
+@keyframes result-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .result-screen {
+    animation: none;
+  }
+}

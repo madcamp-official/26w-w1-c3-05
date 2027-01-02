@@ -101,9 +101,6 @@
   height: 100%;
   background: #f5dc93;
 }
-.hud-patience {
-  --mood: var(--cream);
-}
 .hud-patience .hud-bar {
   height: 9px;
   padding: 3px;
@@ -118,32 +115,31 @@
   background: repeating-linear-gradient(90deg, transparent 0 calc(20% - 2px), #0b1230 calc(20% - 2px) 20%);
 }
 .hud-patience .hud-bar i {
-  background: #d9b25a;
+  background: var(--mood);
   transition:
     width 0.2s ease-out,
     background-color 0.2s;
 }
-.hud-mood {
-  color: var(--mood);
-  font-weight: 700;
+/* 인내심 구간별 게이지 색: 옥색 → 금색 → 호박색 → 주황 → 진홍 */
+.hud-patience[data-mood="immersed"] {
+  --mood: #67c29c;
+}
+.hud-patience[data-mood="calm"] {
+  --mood: #d9b25a;
+}
+.hud-patience[data-mood="suspicious"] {
+  --mood: #eda23c;
 }
 .hud-patience[data-mood="annoyed"] {
-  --mood: #ffb36b;
-}
-.hud-patience[data-mood="annoyed"] .hud-bar i {
-  background: var(--mood);
+  --mood: #e4632f;
 }
 .hud-patience[data-mood="limit"],
 .hud-patience[data-mood="over"] {
-  --mood: #ff7d72;
+  --mood: #d6304c;
 }
 .hud-patience[data-mood="limit"] .hud-bar,
 .hud-patience[data-mood="over"] .hud-bar {
   border-color: var(--mood);
-}
-.hud-patience[data-mood="limit"] .hud-bar i,
-.hud-patience[data-mood="over"] .hud-bar i {
-  background: var(--mood);
 }
 @media (prefers-reduced-motion: reduce) {
   .hud-patience .hud-bar i {

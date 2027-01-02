@@ -5,15 +5,16 @@ import { Object3D, type PerspectiveCamera, Vector3 } from "three";
 import { FallingNotes } from "../components/FallingNotes";
 import { Hud } from "../components/Hud";
 import { Judgment } from "../components/Judgment";
+import { Result } from "../components/Result";
 import { ScoreSheet } from "../components/ScoreSheet";
 import { SOUNDS, type Sound } from "../game/audio/violinSamples";
 import { ViolinSynth } from "../game/audio/violinSynth";
-import { type Difficulty, RULES, gradeOf } from "../game/judgment/rules";
+import { type Difficulty, RULES } from "../game/judgment/rules";
 import { type Live, Me, Musician } from "../game/scene/Ensemble";
 import { CONDUCTOR, MY_EYE, OTHER_SEATS, violinSeats } from "../game/scene/layout";
 import { Hall } from "../game/scene/props/Hall";
 import { MOOD_LABEL, moodOf } from "../game/scene/rig/gaze";
-import { KEY_NOTES, keyNoteOf } from "../game/score/keys";
+import { KEY_NOTES, codeOf, keyNoteOf } from "../game/score/keys";
 import { usePerformance } from "../game/usePerformance";
 import "../theme.css";
 import "./ScenePrototype.css";
@@ -151,7 +152,7 @@ export function ScenePrototype() {
       setPressed(note.key);
       press(e.code, Math.max(0, performance.now() - e.timeStamp) / 1000);
     };
-    const up = (e: KeyboardEvent) => setPressed((now) => (e.code === `Key${now}` ? null : now));
+    const up = (e: KeyboardEvent) => setPressed((now) => (now && e.code === codeOf(now) ? null : now));
     const blur = () => setPressed(null);
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
@@ -211,26 +212,6 @@ export function ScenePrototype() {
                   계속하기
                 </button>
                 <button onClick={stop}>나가기</button>
-              </div>
-            </div>
-          )}
-          {(status === "over" || status === "clear") && (
-            <div className="overlay">
-              <h2>{status === "clear" ? "연주를 마쳤어요" : "게임 오버"}</h2>
-              <p className="result">
-                <b>{board.score.toLocaleString()}</b>점 · 정확도 {(board.score / 1000).toFixed(1)}% · {gradeOf(board.score)}등급 · 최대 콤보{" "}
-                {board.maxCombo}
-              </p>
-              <p>
-                {Object.entries(board.counts)
-                  .map(([name, count]) => `${name} ${count}`)
-                  .join("  ")}
-              </p>
-              <div className="actions">
-                <button className="primary" onClick={start}>
-                  다시 연주 (Space)
-                </button>
-                <button onClick={stop}>닫기</button>
               </div>
             </div>
           )}
@@ -317,6 +298,7 @@ export function ScenePrototype() {
           </footer>
         )}
         <Judgment countdown={game.countdown} last={board.last} />
+        {(status === "over" || status === "clear") && <Result board={board} over={status === "over"} onRetry={start} onClose={stop} />}
       </section>
 
       <aside className="panel">

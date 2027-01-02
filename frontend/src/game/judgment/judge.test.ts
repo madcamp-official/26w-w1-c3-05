@@ -39,6 +39,9 @@ describe("캐논 악보", () => {
   it("높은 미와 낮은 미는 같은 D 키로 치고, 소리는 악보의 옥타브를 따른다", () => {
     expect(keyOfPitch("E4")).toBe("D");
     expect(keyOfPitch("E5")).toBe("D");
+    expect(keyOfPitch("C4")).toBe("A");
+    expect(keyOfPitch("C5")).toBe(";");
+    expect(keyNoteOf("Semicolon")?.pitch).toBe("C5");
     const both = chart.filter((n) => n.key === "D").map((n) => n.pitch);
     expect(new Set(both)).toEqual(new Set(["E4", "E5"]));
     expect(chart.every((n) => n.key && n.sounds[0].pitch === n.pitch)).toBe(true);

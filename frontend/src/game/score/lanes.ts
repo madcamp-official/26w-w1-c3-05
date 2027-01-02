@@ -3,8 +3,8 @@ import type { NoteKey } from "./types";
 
 /** 노트가 화면 위에 나타나서 판정선에 닿기까지 걸리는 시간(초) */
 export const APPROACH = 2;
-/** 왼손(ASDF)과 오른손(JKL) 레인 사이의 틈. 레인 하나 폭에 대한 비율 */
-export const HAND_GAP = 0.3;
+/** 왼손(ASDF)과 오른손(JKL;) 레인 사이의 틈. 레인 하나 폭에 대한 비율 */
+export const HAND_GAP = 1.2;
 
 export function laneRect(key: NoteKey, width: number) {
   const index = KEY_NOTES.findIndex((n) => n.key === key);
