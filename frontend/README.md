@@ -53,7 +53,7 @@ npm run build
 
 | 파일 | 원본 | 라이선스 | 변경 |
 |---|---|---|---|
-| `public/audio/violin/soft.mp3` | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE) Solo Violin, Versilian Studios | CC0 | 13음으로 옮기고 음정, 크기, 밝기를 고르게 함 |
+| `public/audio/violin/soft.mp3` | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE) Solo Violin, Versilian Studios | CC0 | 13음으로 옮기고 음정과 크기를 고르게 함 |
 | `public/audio/violin/cc0.mp3` | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE) Solo Violin, Versilian Studios | CC0 | 13음으로 옮기고 한 파일로 이음 |
 | `public/models/musician-man.glb` | [Business Man](https://poly.pizza/m/JFrLIKqvCH), Quaternius | CC0 | 쓰지 않는 애니메이션 24개 제거 |
 | `public/models/musician-woman.glb` | [Suit](https://poly.pizza/m/sOUciDsoVV), Quaternius | CC BY | 쓰지 않는 애니메이션 24개 제거, 색 변경 |
