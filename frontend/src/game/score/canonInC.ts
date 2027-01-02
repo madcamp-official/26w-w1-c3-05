@@ -5,8 +5,8 @@ import type { Note } from "./types";
 /**
  * 파헬벨 캐논 바이올린 선율(조표 없는 C장조). 팀에서 정한 악보를 음표 데이터로 옮긴 것이다.
  * 악보 이미지는 저장소에 넣지 않고 화면에서 이 데이터로 다시 그린다.
- * 쉬움·보통은 16분음표의 절반을 자동으로 연주해 준다(chart, autoNotes).
- * 한 칸이 한 마디이고, w=온음표 h=2분음표 8=8분음표 16=16분음표다.
+ * 쉬움과 보통은 치는 음을 줄이고 나머지를 자동으로 연주해 준다(easyChart, chart).
+ * 한 칸이 한 마디이고, w=온음표 h=2분음표 8=8분음표 16=16분음표다. 4분음표는 쉬움 악보에만 있다.
  */
 const BARS = [
   "C5h B4h", "A4h G4h", "F4h E4h", "F4h G4h", "C5h B4h", "A4h G4h", "F4h E4h",
@@ -32,7 +32,7 @@ const BARS = [
   "C5h B4h", "A4h G4h", "A4h B4h", "C5w",
 ];
 
-const BEATS = { w: 4, h: 2, "8": 0.5, "16": 0.25 } as const;
+const BEATS = { w: 4, h: 2, "4": 1, "8": 0.5, "16": 0.25 } as const;
 export type NoteValue = keyof typeof BEATS;
 export type ChartNote = Note & { value: NoteValue; beat: number };
 
@@ -82,16 +82,31 @@ export const originalChart = build(BARS);
 
 const onEighth = (n: ChartNote) => Number.isInteger(n.beat * 2);
 /**
- * 쉬움·보통이 치는 악보. 8분음표 자리의 음만 치므로 16분음표 쌍은 앞 음을 치고,
+ * 보통이 치는 악보. 8분음표 자리의 음만 치므로 16분음표 쌍은 앞 음을 치고,
  * 소리는 16분음표 길이로 내서 뒤 음(autoNotes)이 이어지게 한다.
  */
 export const chart: ChartNote[] = originalChart
   .filter(onEighth)
   .map((n, noteId) => (n.value === "16" ? { ...n, noteId, value: "8", duration: BEATS["8"] * BEAT } : { ...n, noteId }));
-/** 쉬움·보통에서 대신 연주해 주는 16분음표 쌍의 뒤 음 */
+/** 보통에서 대신 연주해 주는 16분음표 쌍의 뒤 음 */
 export const autoNotes = originalChart.filter((n) => !onEighth(n));
 
-export const chartOf = (level: Difficulty) => (level === "hard" ? originalChart : chart);
-export const autoNotesOf = (level: Difficulty) => (level === "hard" ? [] : autoNotes);
+/** 첫째·셋째 박. 쉬움은 이 박만 8분음표 두 개로 치고, 둘째·넷째 박은 4분음표 하나로 친다 */
+const onStrongBeat = (n: ChartNote) => Math.floor(n.beat) % 2 === 0;
+const inEasy = (n: ChartNote) => Number.isInteger(n.beat) || (onEighth(n) && onStrongBeat(n));
+/**
+ * 쉬움이 치는 악보. 보통의 8분음표 가운데 절반쯤을 4분음표로 묶었다.
+ * 소리는 원본 길이로 내서 나머지 음(easyAutoNotes)이 이어지게 한다.
+ */
+export const easyChart: ChartNote[] = originalChart.filter(inEasy).map((n, noteId) => {
+  if (n.value !== "8" && n.value !== "16") return { ...n, noteId };
+  const value = onStrongBeat(n) ? "8" : "4";
+  return { ...n, noteId, value, duration: BEATS[value] * BEAT };
+});
+/** 쉬움에서 대신 연주해 주는 음 */
+export const easyAutoNotes = originalChart.filter((n) => !inEasy(n));
+
+export const chartOf = (level: Difficulty) => ({ easy: easyChart, normal: chart, hard: originalChart })[level];
+export const autoNotesOf = (level: Difficulty) => ({ easy: easyAutoNotes, normal: autoNotes, hard: [] })[level];
 
 export const CHART_LENGTH = chart.reduce((end, n) => Math.max(end, n.startTime + n.duration), 0);
