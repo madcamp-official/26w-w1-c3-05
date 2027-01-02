@@ -10,9 +10,12 @@ const GOLD = "#d9b25a";
 const WHITE = "#fbfaf6";
 const NAVY = "#131c3f";
 
+/** 왼손(A S D F)은 금색, 오른손(J K L ;)은 흰색 */
+const colorOf = (key: string) => ("ASDF".includes(key) ? GOLD : WHITE);
+
 /** 악보 모양의 음표 하나. 머리 가운데가 (x, y)이고, 그 안에 계이름을 적는다 */
-function drawNote(ctx: CanvasRenderingContext2D, x: number, y: number, value: ChartNote["value"], name: string, failed: boolean) {
-  const color = failed ? "#ff5a6e" : WHITE;
+function drawNote(ctx: CanvasRenderingContext2D, x: number, y: number, value: ChartNote["value"], name: string, hand: string, failed: boolean) {
+  const color = failed ? "#ff5a6e" : hand;
   const hollow = value === "h" || value === "w";
   ctx.strokeStyle = ctx.fillStyle = color;
   ctx.lineCap = "round";
@@ -90,9 +93,9 @@ export function FallingNotes({ chart, time, markOf, preview, pressed }: Props) {
         const on = pressed === k.key;
         ctx.fillStyle = on ? "rgb(245 220 147 / 0.24)" : "rgb(255 255 255 / 0.05)";
         ctx.fillRect(lane.x + 1, 0, lane.width - 2, line);
-        ctx.fillStyle = on ? GOLD : "rgb(201 162 78 / 0.18)";
+        ctx.fillStyle = on ? colorOf(k.key) : "rgb(201 162 78 / 0.18)";
         ctx.fillRect(lane.x + 2, line + 4, lane.width - 4, FOOT - 6);
-        ctx.fillStyle = on ? "#131c3f" : "#f1e2b8";
+        ctx.fillStyle = on ? NAVY : colorOf(k.key);
         ctx.font = "700 19px 'Cormorant Garamond', serif";
         ctx.fillText(k.key, lane.x + lane.width / 2, line + 16);
         ctx.font = "12px 'Gowun Batang', serif";
@@ -116,7 +119,7 @@ export function FallingNotes({ chart, time, markOf, preview, pressed }: Props) {
         if (y > line + HEAD) continue;
         const lane = laneRect(note.key, width);
         const name = KEY_NOTES.find((k) => k.key === note.key)!.name;
-        drawNote(ctx, lane.x + lane.width / 2 - 2, y, note.value, name, mark === "fail");
+        drawNote(ctx, lane.x + lane.width / 2 - 2, y, note.value, name, colorOf(note.key), mark === "fail");
       }
     };
     draw();
