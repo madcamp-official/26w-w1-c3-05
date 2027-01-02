@@ -43,10 +43,12 @@ def client(engine):
 @pytest.fixture
 def record(engine):
     def insert(name, *, user_id=None, instrument="piano", difficulty="normal",
-               hits=5, misses=0, combo=None, cleared=True, at=0, key=None):
+               hits=5, misses=0, combo=None, cleared=True, at=0, key=None, guest=False):
         with Session(engine) as db:
             if user_id is None:
-                user = User(nickname=name)
+                user = User(nickname=name) if guest else User(
+                    nickname=name, account_type="MEMBER", login_id=uuid4().hex[:20], password_hash="test-hash",
+                )
                 db.add(user)
                 db.flush()
                 user_id = user.id
@@ -137,8 +139,8 @@ def test_public_reflects_save_and_rename(client, engine):
         db.flush()
         db.add(Chart(id="test", song_id="test", instrument="flute", difficulty="normal", version=1, total_notes=2, file_path="scores/test.json"))
         db.commit()
-    guest = client.post("/api/users", json={"nickname": "첫이름"}).json()
-    headers = {"Authorization": "Bearer " + guest["guest_token"]}
+    member = client.post("/api/auth/signup", json={"nickname": "첫이름", "login_id": "member_1", "password": "test-password"}).json()
+    headers = {"Authorization": "Bearer " + member["access_token"]}
     body = dict(play_id=str(uuid4()), chart_id="test", mode="LIVE", instrument="flute",
                 difficulty="normal", judgments=["PERFECT", "GREAT"])
     assert client.post("/api/records", json=body, headers=headers).status_code == 201
@@ -162,3 +164,13 @@ def test_query_errors(client, query, field, code):
     assert res.status_code == 422
     error = res.json()["error"]
     assert (error["code"], error["field"]) == (code, field)
+
+
+def test_guest_records_do_not_appear_or_affect_ranks(client, record):
+    record("게스트", guest=True, hits=100)
+    record("회원1", hits=8)
+    record("회원2", hits=7)
+    page = board(client, size=1)
+    assert page["total"] == 2
+    assert [(row["rank"], row["nickname"]) for row in page["items"]] == [(1, "회원1")]
+    assert board(client, size=1, page=2)["items"][0]["rank"] == 2

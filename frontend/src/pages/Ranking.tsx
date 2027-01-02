@@ -42,6 +42,7 @@ export function Ranking({ onBack }: { onBack: () => void }) {
       <div className="ranking-page">
         <header>
           <h1>랭킹</h1>
+          <p className="ranking-member-note">회원 실전 기록</p>
           <div className="ranking-levels" role="group" aria-label="난이도">
             {(Object.keys(RULES) as Difficulty[]).map((id) => (
               <button key={id} aria-pressed={filter.difficulty === id} onClick={() => setFilter({ ...filter, difficulty: id, page: 1 })}>

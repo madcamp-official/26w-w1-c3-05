@@ -17,20 +17,20 @@ def get_leaderboard(
     db: Session, difficulty: Difficulty, instrument: Instrument | None,
     page: int, size: int, song_id: str | None = None,
 ) -> LeaderboardPage:
-    filters = [BestRecord.difficulty == difficulty, PlayRecord.is_cleared.is_(True)]
+    filters = [BestRecord.difficulty == difficulty, PlayRecord.is_cleared.is_(True), User.account_type == "MEMBER"]
     if song_id is not None:
         filters.append(BestRecord.song_id == song_id)
     if instrument is not None:
         filters.append(BestRecord.instrument == instrument)
 
-    # Filter before selecting a winner so an unrelated instrument cannot hide a user.
+    # Exclude guests before selecting winners and counting ranks.
     candidates = select(
         PlayRecord.id, PlayRecord.user_id, BestRecord.instrument, BestRecord.difficulty,
         PlayRecord.score, PlayRecord.accuracy, PlayRecord.max_combo, PlayRecord.played_at,
         func.row_number().over(
             partition_by=PlayRecord.user_id, order_by=_order(PlayRecord)
         ).label("position"),
-    ).join(BestRecord, BestRecord.best_record_id == PlayRecord.id).where(*filters).subquery()
+    ).join(BestRecord, BestRecord.best_record_id == PlayRecord.id).join(User, User.id == PlayRecord.user_id).where(*filters).subquery()
     winners = select(candidates).where(candidates.c.position == 1).cte("winners")
 
     # Read count and page in one SQLite snapshot, even for an out-of-range page.

@@ -50,10 +50,12 @@ type Props = {
   over: boolean;
   onRetry: () => void;
   onClose: () => void;
+  /** 게스트가 곡을 마쳤을 때만 있다. 랭킹 등록 안내를 연다 */
+  onRank?: () => void;
 };
 
 /** 곡이 끝난 뒤의 결과. 연주회 프로그램북의 속지처럼, 레인(악보) 판 안에만 띄운다. */
-export function Result({ board, over, onRetry, onClose }: Props) {
+export function Result({ board, over, onRetry, onClose, onRank }: Props) {
   const grade = gradeOf(board.score);
   return (
     <section className="result-screen" role="dialog" aria-label="연주 결과">
@@ -87,6 +89,7 @@ export function Result({ board, over, onRetry, onClose }: Props) {
           <button className="primary" onClick={onRetry}>
             다시 연주 (Space)
           </button>
+          {onRank && <button onClick={onRank}>랭킹 등록</button>}
           <button onClick={onClose}>닫기</button>
         </div>
       </div>

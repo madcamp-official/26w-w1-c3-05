@@ -20,5 +20,5 @@ def leaderboard(
     size: int = Query(20, ge=1, le=100),
     song_id: str | None = None,
 ) -> LeaderboardPage:
-    """클리어한 사용자마다 한 건씩 점수, 최대 콤보, 달성 시각, 기록 ID 순으로 정렬한다."""
+    """클리어한 회원마다 한 건씩 (비회원도 조회 가능), 점수, 최대 콤보, 달성 시각, 기록 ID 순으로 정렬한다."""
     return get_leaderboard(db, difficulty, instrument, page, size, song_id)
