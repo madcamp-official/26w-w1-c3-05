@@ -1,9 +1,10 @@
 import { type Mesh, type MeshStandardMaterial, MathUtils, Object3D, Vector3 } from "three";
 import { MALLET, createKettledrum, createTimpaniMallet } from "../props/timpaniModel";
 import type { Look } from "./appearance";
-import { damp, handBasis, setWorldQuat, shareTwist, smoothstep, solveTwoBone, worldQuat } from "./boneMath";
+import { damp, smoothstep } from "./boneMath";
 import { moodOf } from "./gaze";
-import { FINGERS, MusicianRig, type Side } from "./MusicianRig";
+import { holdStick } from "./holdStick";
+import { MusicianRig, type Side } from "./MusicianRig";
 import { type PlayerInput, swayBody } from "./posture";
 
 /** 북을 한 번 쳤다. drum은 왼쪽(낮은 음)부터 0~3, at은 친 순간(clock 기준). 롤이면 duration 동안 굴린다 */
@@ -125,33 +126,7 @@ export class TimpaniPlayer {
 
     hand.stick.position.copy(grip);
     hand.stick.quaternion.setFromUnitVectors(v(0, 0, 1), along);
-    this.holdStick(hand.side, grip, along);
-  }
-
-  /** 손바닥을 아래로 두고 엄지와 검지로 채를 쥔다 */
-  private holdStick(side: Side, grip: Vector3, along: Vector3) {
-    const q = worldQuat(this.object);
-    const dir = (d: Vector3) => d.clone().applyQuaternion(q).normalize();
-    const x = side === "L" ? 1 : -1;
-    const inward = v(-along.z, 0, along.x).multiplyScalar(-x).normalize();
-    const down = new Vector3().crossVectors(along, v(along.z, 0, -along.x)).normalize();
-    if (down.y > 0) down.negate();
-    const fingers = along.clone().addScaledVector(inward, 0.28).addScaledVector(down, 0.12);
-    const palm = down.clone().addScaledVector(inward, 0.3);
-    const wristQ = handBasis(dir(fingers), dir(palm));
-    const knuckle = this.object.localToWorld(grip.clone().addScaledVector(down, -0.03).addScaledVector(along, -0.02));
-    const wrist = knuckle.sub(this.rig.knuckleOffset(side, "Index").applyQuaternion(wristQ));
-
-    this.rig.reachShoulder(side, wrist, 0.9);
-    const pole = v(0.75 * x, -1, -0.1).applyQuaternion(worldQuat(this.rig.bone("Chest")));
-    const arm = this.rig.arms[side];
-    this.reachError[side] = solveTwoBone(arm, wrist, pole);
-    shareTwist(arm.lower, wristQ, 0.55);
-    setWorldQuat(this.rig.bone(`Wrist${side}`), wristQ);
-    FINGERS.forEach((f, i) => this.rig.curl(side, f, [0.95 + i * 0.1, 1.45, 0.9]));
-    const at = (a: number, d: number, n: number) =>
-      this.object.localToWorld(grip.clone().addScaledVector(along, a).addScaledVector(down, d).addScaledVector(inward, n));
-    this.rig.pointThumb(side, [at(-0.04, 0.005, 0.03), at(0, 0, 0.018), at(0.05, -0.002, 0.008)]);
+    this.reachError[hand.side] = holdStick(this.rig, this.object, hand.side, grip, along);
   }
 
   /** 친 북의 가죽이 떨리고 잠깐 밝아진다 */
