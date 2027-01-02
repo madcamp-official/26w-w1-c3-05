@@ -91,18 +91,20 @@ export const chart: ChartNote[] = originalChart
 /** 보통에서 대신 연주해 주는 16분음표 쌍의 뒤 음 */
 export const autoNotes = originalChart.filter((n) => !onEighth(n));
 
-const onBeat = (n: ChartNote) => Number.isInteger(n.beat);
+/** 첫째·셋째 박. 쉬움은 이 박만 8분음표 두 개로 치고, 둘째·넷째 박은 4분음표 하나로 친다 */
+const onStrongBeat = (n: ChartNote) => Math.floor(n.beat) % 2 === 0;
+const inEasy = (n: ChartNote) => Number.isInteger(n.beat) || (onEighth(n) && onStrongBeat(n));
 /**
- * 쉬움이 치는 악보. 박마다 첫 음만 치므로 2분음표·온음표를 빼면 모두 4분음표다.
- * 소리는 원본 길이로 내서 박 안의 나머지 음(easyAutoNotes)이 이어지게 한다.
+ * 쉬움이 치는 악보. 보통의 8분음표 가운데 절반쯤을 4분음표로 묶었다.
+ * 소리는 원본 길이로 내서 나머지 음(easyAutoNotes)이 이어지게 한다.
  */
-export const easyChart: ChartNote[] = originalChart
-  .filter(onBeat)
-  .map((n, noteId) =>
-    n.value === "8" || n.value === "16" ? { ...n, noteId, value: "4", duration: BEATS["4"] * BEAT } : { ...n, noteId },
-  );
-/** 쉬움에서 대신 연주해 주는, 박 첫 자리가 아닌 음 */
-export const easyAutoNotes = originalChart.filter((n) => !onBeat(n));
+export const easyChart: ChartNote[] = originalChart.filter(inEasy).map((n, noteId) => {
+  if (n.value !== "8" && n.value !== "16") return { ...n, noteId };
+  const value = onStrongBeat(n) ? "8" : "4";
+  return { ...n, noteId, value, duration: BEATS[value] * BEAT };
+});
+/** 쉬움에서 대신 연주해 주는 음 */
+export const easyAutoNotes = originalChart.filter((n) => !inEasy(n));
 
 export const chartOf = (level: Difficulty) => ({ easy: easyChart, normal: chart, hard: originalChart })[level];
 export const autoNotesOf = (level: Difficulty) => ({ easy: easyAutoNotes, normal: autoNotes, hard: [] })[level];

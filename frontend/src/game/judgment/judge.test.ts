@@ -36,11 +36,13 @@ describe("캐논 악보", () => {
     expect(autoNotes.every((n) => n.value === "16")).toBe(true);
   });
 
-  it("쉬움은 박마다 첫 음만 4분음표·2분음표·온음표로 치고 나머지는 대신 연주한다", () => {
+  it("쉬움은 첫째·셋째 박을 8분음표 둘, 둘째·넷째 박을 4분음표로 치고 나머지는 대신 연주한다", () => {
     expect(chartOf("easy")).toBe(easyChart);
     expect(autoNotesOf("easy")).toBe(easyAutoNotes);
-    expect(new Set(easyChart.map((n) => n.value))).toEqual(new Set(["4", "h", "w"]));
-    expect(easyChart.every((n) => Number.isInteger(n.beat))).toBe(true);
+    expect(new Set(easyChart.map((n) => n.value))).toEqual(new Set(["8", "4", "h", "w"]));
+    // 8분음표 마디는 박마다 2·1·2·1개, 모두 6개다
+    expect(easyChart.filter((n) => n.measure === 9).map((n) => n.value)).toEqual(["8", "8", "4", "8", "8", "4"]);
+    expect(easyChart.length).toBeLessThan(chart.length);
     for (let bar = 1; bar <= BAR_COUNT; bar++) {
       const notes = easyChart.filter((n) => n.measure === bar);
       expect(notes.reduce((s, n) => s + n.duration, 0)).toBeCloseTo(4 * BEAT);
