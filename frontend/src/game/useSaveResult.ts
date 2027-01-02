@@ -14,11 +14,11 @@ type Options = {
   level: Difficulty;
   /** 처음부터 실전 규칙으로 친 판인지 */
   official: boolean;
-  /** 회원 토큰. 게스트와 연습이면 null */
+  /** 회원 토큰. 게스트이면 null */
   token: string | null;
 };
 
-/** 공연이 끝나는 순간 회원의 결과를 서버에 한 번 저장한다. */
+/** 공연 한 번의 결과를 회원 계정으로 한 번 저장한다. */
 export function useSaveResult(options: Options): SaveState | null {
   const [state, setState] = useState<SaveState | null>(null);
   const latest = useRef(options);
@@ -38,17 +38,25 @@ export function useSaveResult(options: Options): SaveState | null {
       });
   }, []);
 
-  const { status } = options;
-  // 끝난 순간의 값만 쓴다. 결과 창에서 로그인해도 방금 한 게스트 연주는 저장하지 않는다
+  const { status, token } = options;
+  /** 끝났지만 아직 보낼 계정이 없는 판 */
+  const pending = useRef<PlayResult | null>(null);
   useEffect(() => {
     shown.current = null;
+    pending.current = null;
     setState(null);
-    const { board, instrument, level, official, token } = latest.current;
-    if ((status !== "clear" && status !== "over") || !official || !token) return;
-    const play_id = crypto.randomUUID();
-    shown.current = play_id;
-    send(token, { play_id, mode: "LIVE", instrument, difficulty: level, chart_id: chartIdOf(instrument, level), judgments: board.judgments });
-  }, [status, send]);
+    const { board, instrument, level, official } = latest.current;
+    if ((status !== "clear" && status !== "over") || !official) return;
+    pending.current = { play_id: crypto.randomUUID(), mode: "LIVE", instrument, difficulty: level, chart_id: chartIdOf(instrument, level), judgments: board.judgments };
+  }, [status]);
+  // 회원이면 끝나자마자 보낸다. 게스트는 결과 창에서 로그인하거나 가입한 순간 그 계정으로 보낸다
+  useEffect(() => {
+    const body = pending.current;
+    if (!body || !token) return;
+    pending.current = null;
+    shown.current = body.play_id;
+    send(token, body);
+  }, [status, token, send]);
 
   return state;
 }

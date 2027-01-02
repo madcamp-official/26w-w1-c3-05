@@ -318,7 +318,7 @@ export function ScenePrototype({ account, onMember, practice = false, guest = fa
       <section className={`sheet${lanes ? " lanes" : ""}${across && status !== "over" && status !== "clear" && !(preview?.feat && revealed) ? " band" : ""}${away ? " away" : ""}`} inert={away} aria-label={lanes ? "연주 레인" : "악보"}>
         <header>
           {practice && <em>연습 중 · 틀려도 끝나지 않아요</em>}
-          {!practice && guest && <em>{guestNickname} · 게스트 연주 (랭킹 제외)</em>}
+          {!practice && guest && <em>{guestNickname} · 게스트 연주</em>}
           <b>Canon In D</b>
           <span>Johann Pachelbel</span>
         </header>
@@ -446,7 +446,7 @@ export function ScenePrototype({ account, onMember, practice = false, guest = fa
         )}
         <Judgment countdown={game.countdown} last={board.last} keys={keys} />
         {(status === "over" || (status === "clear" && revealed)) && (
-          <Result board={board} save={save} over={status === "over"} onRetry={start} onClose={stop} onRank={account && guest && !practice && status === "clear" ? () => setInviting(true) : undefined} />
+          <Result board={board} save={save} over={status === "over"} onRetry={start} onClose={stop} onRank={account && guest && game.official && status === "clear" ? () => (account.user ? onMember?.() : setInviting(true)) : undefined} />
         )}
         {status === "idle" && preview?.feat && revealed && (
           <Result
@@ -600,11 +600,9 @@ export function ScenePrototype({ account, onMember, practice = false, guest = fa
       {inviting && account && (
         <RankingInvite
           account={account}
-          onMember={() => onMember?.()}
-          onReplay={() => {
+          onMember={() => {
             setInviting(false);
             onMember?.();
-            start();
           }}
           onClose={() => setInviting(false)}
         />
