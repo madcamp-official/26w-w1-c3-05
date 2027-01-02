@@ -44,3 +44,4 @@ class Grade(StrEnum):
     B = "B"
     C = "C"
     D = "D"
+    F = "F"
