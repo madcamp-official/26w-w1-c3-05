@@ -4,6 +4,7 @@ import type { Feat } from "../judgment/rules";
 import type { ChartNote } from "../score/canonInC";
 import type { Note } from "../score/types";
 import { pitchToHz } from "./pitch";
+import { CYMBAL, DRUM, PERCUSSION_URL, percussionOffset } from "./percussionSamples";
 import { FLUTE_GAIN, FLUTE_URL, fluteOffset } from "./fluteSamples";
 import { TIMPANI_URL, timpaniOffset } from "./timpaniSamples";
 import { SOUNDS, type Sound, sampleOf } from "./violinSamples";
@@ -22,6 +23,7 @@ const MIX: Record<Instrument, { auto: number; backing: number }> = {
   violin: { auto: 0.7, backing: 0.53 },
   flute: { auto: 0.38, backing: 0.42 },
   timpani: { auto: 0.38, backing: 0.42 },
+  percussion: { auto: 0.38, backing: 0.42 },
 };
 /**
  * 연주 중에는 대신 내는 음을 악보보다 이만큼(초) 더 끌어, 다음 음을 치기까지의 틈을 메운다.
@@ -82,7 +84,7 @@ const ROLL_SWELL = { cresc: [0.35, 1.3], dim: [0.9, 0.15] } as const;
 /** 음 하나를 치는 방법. level과 roll은 팀파니, hold는 바이올린에서 쓴다 */
 export type Touch = Pick<ChartNote, "level" | "roll"> & { hold?: number };
 
-type Tracks = { backing: AudioBuffer; backingNoFlute: AudioBuffer; flute: AudioBuffer; timpani: AudioBuffer } & Record<Sound, AudioBuffer>;
+type Tracks = { backing: AudioBuffer; backingNoFlute: AudioBuffer; flute: AudioBuffer; timpani: AudioBuffer; percussion: AudioBuffer } & Record<Sound, AudioBuffer>;
 
 /**
  * 합주 녹음을 재생하고, 바이올린과 플루트, 팀파니는 녹음에서 뽑은 음을 하나씩 낸다.
@@ -161,14 +163,14 @@ export class ViolinSynth {
   }
 
   private async decode(): Promise<Tracks> {
-    const [backing, backingNoFlute, flute, timpani, soft, cc0, team] = await Promise.all(
-      [BACKING_URL, BACKING_NO_FLUTE_URL, FLUTE_URL, TIMPANI_URL, SOUNDS.soft.url, SOUNDS.cc0.url, SOUNDS.team.url].map(async (url) => {
+    const [backing, backingNoFlute, flute, timpani, percussion, soft, cc0, team] = await Promise.all(
+      [BACKING_URL, BACKING_NO_FLUTE_URL, FLUTE_URL, TIMPANI_URL, PERCUSSION_URL, SOUNDS.soft.url, SOUNDS.cc0.url, SOUNDS.team.url].map(async (url) => {
         const response = await fetch(url);
         if (!response.ok) throw new Error(`음원을 받지 못했어요: ${url} (${response.status})`);
         return this.ensure().ctx.decodeAudioData(await response.arrayBuffer());
       }),
     );
-    return { backing, backingNoFlute, flute, timpani, soft, cc0, team };
+    return { backing, backingNoFlute, flute, timpani, percussion, soft, cc0, team };
   }
 
   get now() {
@@ -218,6 +220,8 @@ export class ViolinSynth {
     const tracks = await this.load();
     if (this.instrument === "timpani") {
       for (const n of score) if (n.startTime >= from) this.strike(tracks, n.pitch, this.origin! + n.startTime, n.duration, n);
+    } else if (this.instrument === "percussion") {
+      for (const n of score) if (n.startTime >= from) this.hit(tracks, n.pitch, this.origin! + n.startTime, n.level);
     } else this.schedule(tracks, score, from, undefined, 0, this.instrument);
     this.schedule(tracks, auto, from, this.autoBus!); // 듣기에서는 끊을 입력이 없으니 악보 길이대로 낸다
     this.timers.push(window.setTimeout(onEnd, (length - from + 2) * 1000));
@@ -268,6 +272,7 @@ export class ViolinSynth {
     const [tracks] = await Promise.all([this.load(), ctx.state === "running" ? null : ctx.resume()]);
     // 북은 여러 개가 함께 울리므로 앞의 음을 건너뛰거나 끊지 않는다
     if (this.instrument === "timpani") return void this.strike(tracks, pitch, ctx.currentTime, duration, touch);
+    if (this.instrument === "percussion") return this.hit(tracks, pitch, ctx.currentTime, touch.level);
     if (token !== this.tapToken) return;
     const t = ctx.currentTime;
     const { hold = 0 } = touch;
@@ -285,6 +290,7 @@ export class ViolinSynth {
     const token = ++this.tapToken;
     const [tracks] = await Promise.all([this.load(), ctx.state === "running" ? null : ctx.resume()]);
     if (this.instrument === "timpani") return this.thud(tracks, pitch);
+    if (this.instrument === "percussion") return this.choke(tracks, pitch);
     if (token !== this.tapToken) return;
     const t = ctx.currentTime;
     this.tapped?.gain.cancelScheduledValues(t);
@@ -363,6 +369,7 @@ export class ViolinSynth {
     const [tracks] = await Promise.all([this.load(), ctx.resume()]);
     const t = ctx.currentTime;
     if (this.instrument === "timpani") return this.rim(tracks);
+    if (this.instrument === "percussion") return this.click(tracks);
     const high = this.instrument === "flute" ? "E5" : "A5"; // 녹음에 있는 가장 높은 음
     for (const v of SQUEAK) this.note(tracks, high, t, SQUEAK_LENGTH, { ...v, as: this.instrument });
   }
@@ -413,13 +420,53 @@ export class ViolinSynth {
     source.stop(t + 0.2);
   }
 
+  /** 큰북이나 심벌을 한 번 친다. 같은 것을 다시 치면 앞 울림을 줄인다 */
+  private hit(tracks: Tracks, pitch: string, at: number, level = 1) {
+    const offset = percussionOffset(pitch);
+    if (offset === null) return;
+    const { gain, source } = this.percussion(tracks, pitch, offset, at, 1);
+    // 여린 구간에서도 내 소리는 반주에 묻히지 않게 한다
+    gain.gain.setValueAtTime(0.4 + 0.6 * level, at);
+    source.stop(at + 4);
+    const before = this.struck.get(pitch);
+    if (before && before.at < at) before.gain.gain.setTargetAtTime(0, at, TIMPANI_DAMP);
+    this.struck.set(pitch, { gain, at });
+  }
+
+  /** 다른 키를 쳤을 때. 친 것의 소리가 손으로 잡은 것처럼 둔탁하게 막힌다 */
+  private choke(tracks: Tracks, pitch: string) {
+    const t = this.ctx!.currentTime;
+    const { gain, source } = this.percussion(tracks, pitch, percussionOffset(pitch)!, t, pitch === CYMBAL ? 0.6 : 1.5);
+    gain.gain.setValueAtTime(0.9, t);
+    gain.gain.setTargetAtTime(0, t + 0.05, 0.03);
+    source.stop(t + 0.35);
+  }
+
+  /** 놓치거나 박자 밖에서 쳤을 때. 채끼리 부딪친 것처럼 짧고 마른 소리 */
+  private click(tracks: Tracks) {
+    const t = this.ctx!.currentTime;
+    const { gain, source } = this.percussion(tracks, DRUM, percussionOffset(DRUM)!, t, 5);
+    gain.gain.setValueAtTime(0.5, t);
+    gain.gain.setTargetAtTime(0, t + 0.01, 0.018);
+    source.stop(t + 0.2);
+  }
+
+  /** 큰북은 팀파니처럼 작은 스피커에서도 들리게 다듬는 길을 거친다 */
+  private percussion(tracks: Tracks, pitch: string, offset: number, at: number, rate: number) {
+    return this.sample(tracks.percussion, pitch === DRUM ? this.drumBus! : this.ctx!.destination, offset, at, rate);
+  }
+
   private drum(tracks: Tracks, offset: number, at: number, rate: number) {
+    return this.sample(tracks.timpani, this.drumBus!, offset, at, rate);
+  }
+
+  private sample(buffer: AudioBuffer, out: AudioNode, offset: number, at: number, rate: number) {
     const { ctx } = this.ensure();
     const source = ctx.createBufferSource();
-    source.buffer = tracks.timpani;
+    source.buffer = buffer;
     source.playbackRate.value = rate;
     const gain = ctx.createGain();
-    source.connect(gain).connect(this.drumBus!);
+    source.connect(gain).connect(out);
     source.start(at, offset);
     this.playing.add(source);
     source.onended = () => this.playing.delete(source);

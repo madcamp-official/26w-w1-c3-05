@@ -324,3 +324,18 @@ body {
 .lanes .overlay {
   color: var(--ink);
 }
+/* 타악기의 가로 레인: 화면 가운데를 가로지르고, 아래는 악기 자리로 비워 둔다 */
+.sheet.lanes.band {
+  top: 47vh;
+  bottom: auto;
+  width: min(1100px, calc(100vw - 32px));
+}
+.band-notes {
+  display: block;
+  width: 100%;
+  height: 104px;
+}
+.sheet.lanes.band .count {
+  top: auto;
+  bottom: calc(100% + 12px);
+}

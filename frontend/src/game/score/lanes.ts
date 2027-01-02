@@ -13,5 +13,10 @@ export function laneRect(key: NoteKey, width: number, keys: KeyNote[] = KEY_NOTE
   return { x: (index + (index >= keys.length / 2 ? HAND_GAP : 0)) * unit, width: unit };
 }
 
+/** 타악기의 가로 레인에서 판정선의 가로 위치(px) */
+export const BAND_LINE = 112;
+/** 지금 시각 t에 start에 칠 노트의 가로 위치. 폭 width의 오른쪽 끝에서 나타난다 */
+export const noteX = (start: number, t: number, width: number) => BAND_LINE + (width - BAND_LINE) * ((start - t) / APPROACH);
+
 /** 지금 시각 t에 start에 칠 노트가 놓이는 높이. 판정선이 line이다 */
 export const noteY = (start: number, t: number, line: number) => line * (1 - (start - t) / APPROACH);

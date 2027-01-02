@@ -2,6 +2,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { type RefObject, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MathUtils, Object3D, type PerspectiveCamera, Vector3 } from "three";
+import { BandNotes } from "../components/BandNotes";
 import { FallingNotes } from "../components/FallingNotes";
 import { Hud } from "../components/Hud";
 import { Judgment } from "../components/Judgment";
@@ -13,7 +14,7 @@ import { ViolinSynth } from "../game/audio/violinSynth";
 import { APPLAUSE, type Grade, RESULT_DELAY, starersOf } from "../game/curtain";
 import { INSTRUMENTS, type Instrument } from "../game/instruments";
 import { type Difficulty, FEATS, type Feat, RULES, gradeOf } from "../game/judgment/rules";
-import { type Live, Me, MyFlute, MyTimpani, Musician } from "../game/scene/Ensemble";
+import { type Live, Me, MyFlute, MyPercussion, MyTimpani, Musician } from "../game/scene/Ensemble";
 import { CONDUCTOR, MY_EYE, OTHER_SEATS, violinSeats } from "../game/scene/layout";
 import { Hall } from "../game/scene/props/Hall";
 import { MOOD_LABEL, moodOf } from "../game/scene/rig/gaze";
@@ -147,7 +148,7 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
   const [pressed, setPressed] = useState<string | null>(null);
   /** 연주 화면. 기본은 떨어지는 노트이고 ?mode=sheet 이면 악보로 연다 */
   const [mode, setMode] = useState<"notes" | "sheet">(query.get("mode") === "sheet" ? "sheet" : "notes");
-  /** 내가 연주하는 악기. ?play=flute, ?play=timpani 로 골라 열 수 있다 */
+  /** 내가 연주하는 악기. ?play=flute, ?play=timpani, ?play=percussion 으로 골라 열 수 있다 */
   const [instrument, setInstrument] = useState<Instrument>(INSTRUMENT_OF[query.get("play") ?? ""] ?? "violin");
   const { keys, clef } = INSTRUMENTS[instrument];
   const live = useRef<Live>({ songTime: null, gauge, glanceUntil: -1, clock: 0, manual: null, hits: [], blow: null, curtain: null });
@@ -161,6 +162,16 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
   const { status, board, start, stop, pause, resume, press } = game;
   const busy = status === "playing" || status === "paused";
   const time = useCallback(() => frozenTime ?? synth.heard, [synth]);
+  /** 타악기는 가로 레인 하나로만 본다 */
+  const across = instrument === "percussion";
+  const lanes = across || mode === "notes";
+  const struck = useCallback(
+    (seconds: number) => [0, 1].map((i) => {
+      const hit = live.current.hits[i];
+      return hit !== undefined && live.current.clock - hit.at < seconds;
+    }),
+    [],
+  );
 
   useEffect(() => {
     live.current.gauge = gauge;
@@ -275,6 +286,7 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
           {instrument === "violin" && <Me live={live} firstPerson={view === "seat"} />}
           {instrument === "flute" && <MyFlute live={live} firstPerson={view === "seat"} />}
           {instrument === "timpani" && <MyTimpani live={live} firstPerson={view === "seat"} />}
+          {instrument === "percussion" && <MyPercussion live={live} firstPerson={view === "seat"} />}
         </Suspense>
         <CameraRig view={view} />
         <LookUp live={live} active={view === "seat" && !cam} />
@@ -293,7 +305,7 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
 
       {away && feat && <Surtitle feat={feat} />}
 
-      <section className={`sheet${mode === "notes" ? " lanes" : ""}${away ? " away" : ""}`} inert={away} aria-label={mode === "notes" ? "연주 레인" : "악보"}>
+      <section className={`sheet${lanes ? " lanes" : ""}${across && status !== "over" && status !== "clear" && !(preview?.feat && revealed) ? " band" : ""}${away ? " away" : ""}`} inert={away} aria-label={lanes ? "연주 레인" : "악보"}>
         <header>
           {practice && <em>연습 중 · 틀려도 끝나지 않아요</em>}
           <b>Canon In D</b>
@@ -301,7 +313,9 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
         </header>
         {game.failed && <p role="alert">음원을 불러오지 못했어요. 새로고침해 주세요.</p>}
         <div className="stage">
-          {mode === "notes" ? (
+          {across ? (
+            <BandNotes keys={keys} chart={game.chart} time={time} markOf={game.markOf} preview={game.from} struck={struck} />
+          ) : mode === "notes" ? (
             <FallingNotes keys={keys} chart={game.chart} time={time} markOf={game.markOf} preview={game.from} pressed={pressed} />
           ) : (
             <ScoreSheet clef={clef} chart={game.chart} time={time} markOf={game.markOf} hints={hints} preview={game.from} />
@@ -357,7 +371,7 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
                 ))}
               </select>
             </label>
-            <label>
+            {!across && <label>
               화면
               <select
                 value={mode}
@@ -369,7 +383,7 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
                 <option value="notes">떨어지는 노트</option>
                 <option value="sheet">악보</option>
               </select>
-            </label>
+            </label>}
             <label>
               난이도
               <select
@@ -386,7 +400,7 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
                 ))}
               </select>
             </label>
-            {mode === "sheet" && (
+            {!lanes && (
               <label>
                 <input
                   type="checkbox"
@@ -571,7 +585,7 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
       </aside>
 
       {/* 노트 화면에는 레인 아래에 키가 적혀 있다 */}
-      <ul className="keys" hidden={mode === "notes" || away}>
+      <ul className="keys" hidden={lanes || away}>
         {keys.map((k, i) => (
           <li key={k.key} className={`${pressed === k.key ? "on" : ""}${i === keys.length / 2 ? " right" : ""}`}>
             <b>{k.key}</b>

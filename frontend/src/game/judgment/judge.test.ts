@@ -3,6 +3,7 @@ import { BAR_COUNT, BEAT, LINES, autoNotes, autoNotesOf, chart, chartOf, easyAut
 import { keyNoteOf, keyOfPitch } from "../score/keys";
 import { Judge } from "./judge";
 import { RULES, gradeOf } from "./rules";
+import { percussionCharts } from "../score/canonPercussion";
 
 const judge = (level: keyof typeof RULES = "normal") => new Judge(chart, RULES[level]);
 
@@ -232,5 +233,16 @@ describe("테스트용 인내심 바닥", () => {
     expect(j.over).toBe(false);
     expect(j.gauge).toBe(1);
     expect(j.done).toBe(true);
+  });
+});
+
+describe("두 키를 함께 치는 자리", () => {
+  const both = percussionCharts.normal.slice(-2);
+
+  it.each([["F", "J"], ["J", "F"]] as const)("%s를 먼저 눌러도 두 음표 모두 맞다", (first, second) => {
+    const j = new Judge(both, RULES.normal);
+    expect(j.press(first, both[0].startTime)?.judgment).toBe("PERFECT");
+    expect(j.press(second, both[0].startTime + 0.01)?.judgment).toBe("PERFECT");
+    expect(j.counts.WRONG).toBe(0);
   });
 });
