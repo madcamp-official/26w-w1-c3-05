@@ -18,6 +18,8 @@ export const MODEL = { man: "/models/musician-man.glb", woman: "/models/musician
 export type Live = Pick<PlayerInput, "songTime" | "clock" | "gauge" | "glanceUntil" | "manual"> & {
   /** 내가 팀파니를 칠 때, 북마다 마지막으로 친 것 */
   hits: (DrumHit | undefined)[];
+  /** 내가 플루트를 불 때, 마지막으로 분 음. at은 clock 기준 */
+  blow: { pitch: string; at: number; duration: number } | null;
   /** 커튼콜 중이면 시작 시각(clock 기준), 객석 반응의 등급, 나를 돌아볼 단원 */
   curtain: { at: number; grade: Grade; starers: Set<string> } | null;
 };
@@ -92,6 +94,26 @@ export function Me({ live, firstPerson }: { live: RefObject<Live>; firstPerson: 
   return (
     <group ref={body} position={MY_BODY}>
       <primitive object={player.object} />
+    </group>
+  );
+}
+
+/**
+ * 플루트를 부는 나. 1인칭 모델은 아직 없어서 다른 시점에서만 임시 연주자를 앉혀 둔다.
+ * 1인칭 모델은 여기에 붙이고, 부는 음은 live.blow로 읽는다.
+ */
+export function MyFlute({ live, firstPerson }: { live: RefObject<Live>; firstPerson: boolean }) {
+  const { scene } = useGLTF(MODEL[MY_LOOK.body]);
+  const player = useMemo(() => new StandInPlayer(scene, "flute", 0.5, MY_LOOK), [scene]);
+  const watcher = useMemo(() => new Vector3(...MY_EYE), []);
+  useFrame((_, delta) => {
+    const s = live.current;
+    player.update({ ...s, songTime: s.curtain ? null : s.songTime, dt: Math.min(delta, 0.05), bpm: BPM, watcher });
+  });
+  return (
+    <group position={[MY_BODY[0], 0, MY_BODY[2]]} visible={!firstPerson}>
+      <primitive object={player.object} />
+      <Chair />
     </group>
   );
 }

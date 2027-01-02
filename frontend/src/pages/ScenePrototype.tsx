@@ -13,7 +13,7 @@ import { ViolinSynth } from "../game/audio/violinSynth";
 import { APPLAUSE, type Grade, RESULT_DELAY, starersOf } from "../game/curtain";
 import { INSTRUMENTS, type Instrument } from "../game/instruments";
 import { type Difficulty, FEATS, type Feat, RULES, gradeOf } from "../game/judgment/rules";
-import { type Live, Me, MyTimpani, Musician } from "../game/scene/Ensemble";
+import { type Live, Me, MyFlute, MyTimpani, Musician } from "../game/scene/Ensemble";
 import { CONDUCTOR, MY_EYE, OTHER_SEATS, violinSeats } from "../game/scene/layout";
 import { Hall } from "../game/scene/props/Hall";
 import { MOOD_LABEL, moodOf } from "../game/scene/rig/gaze";
@@ -35,6 +35,7 @@ const VIEWS: Record<View, { label: string; at: Vec3; to: Vec3; fov: number }> = 
 const query = new URLSearchParams(window.location.search);
 const frozenTime = query.has("t") ? Number(query.get("t")) : null;
 /** ?curtain=S&ct=1.6 은 커튼콜의 1.6초 순간을 고정해서 본다 */
+const INSTRUMENT_OF: Record<string, Instrument> = Object.fromEntries(Object.keys(INSTRUMENTS).map((id) => [id, id as Instrument]));
 const queryGrade = query.get("curtain") as Grade | null;
 /** ?curtain=S&feat=perfect 는 MAX COMBO(max)·PERFECT PLAY(perfect) 자막까지 본다 */
 const queryFeat = query.get("feat") as Feat | null;
@@ -146,10 +147,10 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
   const [pressed, setPressed] = useState<string | null>(null);
   /** 연주 화면. 기본은 떨어지는 노트이고 ?mode=sheet 이면 악보로 연다 */
   const [mode, setMode] = useState<"notes" | "sheet">(query.get("mode") === "sheet" ? "sheet" : "notes");
-  /** 내가 연주하는 악기. ?play=timpani 이면 팀파니로 연다 */
-  const [instrument, setInstrument] = useState<Instrument>(query.get("play") === "timpani" ? "timpani" : "violin");
+  /** 내가 연주하는 악기. ?play=flute, ?play=timpani 로 골라 열 수 있다 */
+  const [instrument, setInstrument] = useState<Instrument>(INSTRUMENT_OF[query.get("play") ?? ""] ?? "violin");
   const { keys, clef } = INSTRUMENTS[instrument];
-  const live = useRef<Live>({ songTime: null, gauge, glanceUntil: -1, clock: 0, manual: null, hits: [], curtain: null });
+  const live = useRef<Live>({ songTime: null, gauge, glanceUntil: -1, clock: 0, manual: null, hits: [], blow: null, curtain: null });
   const seats = useMemo(() => {
     // 내가 팀파니를 치면 팀파니 단원의 자리는 비운다
     const others = instrument === "timpani" ? OTHER_SEATS.filter((seat) => seat.role !== "timpani") : OTHER_SEATS;
@@ -271,7 +272,9 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
           {seats.map((seat) => (
             <Musician key={seat.id} seat={seat} live={live} />
           ))}
-          {instrument === "violin" ? <Me live={live} firstPerson={view === "seat"} /> : <MyTimpani live={live} firstPerson={view === "seat"} />}
+          {instrument === "violin" && <Me live={live} firstPerson={view === "seat"} />}
+          {instrument === "flute" && <MyFlute live={live} firstPerson={view === "seat"} />}
+          {instrument === "timpani" && <MyTimpani live={live} firstPerson={view === "seat"} />}
         </Suspense>
         <CameraRig view={view} />
         <LookUp live={live} active={view === "seat" && !cam} />

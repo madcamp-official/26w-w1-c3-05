@@ -1,6 +1,7 @@
 """연우 님 녹음에서 악기 음을 뽑아 33마디 다장조 캐논(♩=66)에 쓸 음원을 만든다.
 
 - backing.mp3: 바이올린을 뺀 악기들의 합주
+- backing-noflute.mp3: 플루트를 불 때의 합주. backing.mp3에서 플루트를 뺀 것
 - violin.mp3: 키를 칠 때 내는 바이올린 한 음씩(SLOT초 간격)
 
 사용: python3 make_backing.py "<canon v1,v2.zip 경로>"   (ffmpeg(rubberband 포함)와 numpy 필요)
@@ -39,15 +40,14 @@ with tempfile.TemporaryDirectory() as tmp:
 
 # 네 악기 중 어느 것도 아닌 소리가 바닥 화음(첼로·베이스)이다
 parts["ground"] = mix - sum(parts.values())
-ending = retune(mix - parts.pop("violin"))
+violin_stem = parts.pop("violin")
+ending = retune(mix - violin_stem)
+ending_noflute = retune(mix - violin_stem - parts["flute"])
 # 녹음의 화음은 한 박마다 바뀌지만 우리 선율은 두 박마다 바뀌는 화음에 맞춰 쓰여 있다.
 # 플루트 선율은 두 배로 늘이고, 나머지는 타격이 흐려지지 않게 한 박씩 두 번 이어 붙여 맞춘다
 parts = {name: retune(x, 2 if name == "flute" else 1) for name, x in parts.items()}
 
-out = np.zeros((int((BARS * BAR + 5) * SR), 2))
-
-
-def place(source, source_beat, beat, beats, gain, tail=0.25, lead=0.0):
+def place(out, source, source_beat, beat, beats, gain, tail=0.25, lead=0.0):
     """source의 source_beat부터 beats박을 악보의 beat 자리에 겹쳐 놓는다. 박은 0부터 세고, lead초만큼 일찍 자른다"""
     lead = min(lead, beat * BEAT)
     a = round((source_beat * BEAT - lead) * SR)
@@ -70,23 +70,34 @@ SECTIONS = [
     (21, {"ground": 0.8, "piano": 1.0, "marimba": 0.7}),
     (25, {"ground": 0.7, "piano": 1.0, "flute": 0.6}),
 ]
-for bar in range(1, BARS, 4):
-    gains = [g for first, g in SECTIONS if first <= bar][-1]
-    at = (bar - 1) * 4
-    for name, gain in gains.items():
-        if name == "flute":
-            # 플루트는 네 마디짜리 주제(원곡 7~10마디)를 두 배로 늘여 여덟 마디 동안 분다
-            place(parts[name], 2 * (7 - 1) * 4 + (bar - 13) % 8 * 4, at, 16, gain)
-        else:
-            # 다음 화음을 치는 소리가 끝에 딸려 오지 않게 조금 일찍 자른다
-            for i in range(16):
-                place(parts[name], (LOOPS[name] - 1) * 4 + i // 2, at + i, 1, gain, tail=0.015, lead=0.03)
-place(ending, (17 - 1) * 4, (BARS - 1) * 4, 4, 0.8, tail=4.0)
+def mixdown(ending, flute):
+    out = np.zeros((int((BARS * BAR + 5) * SR), 2))
+    for bar in range(1, BARS, 4):
+        gains = [g for first, g in SECTIONS if first <= bar][-1]
+        at = (bar - 1) * 4
+        for name, gain in gains.items():
+            if name == "flute":
+                # 플루트는 네 마디짜리 주제(원곡 7~10마디)를 두 배로 늘여 여덟 마디 동안 분다
+                if flute:
+                    place(out, parts[name], 2 * (7 - 1) * 4 + (bar - 13) % 8 * 4, at, 16, gain)
+            else:
+                # 다음 화음을 치는 소리가 끝에 딸려 오지 않게 조금 일찍 자른다
+                for i in range(16):
+                    place(out, parts[name], (LOOPS[name] - 1) * 4 + i // 2, at + i, 1, gain, tail=0.015, lead=0.03)
+    place(out, ending, (17 - 1) * 4, (BARS - 1) * 4, 4, 0.8, tail=4.0)
+    return out
 
-out *= 0.9 / np.abs(out).max()
+
+def save(out, path):
+    ffmpeg(["-f", "f32le", "-ac", "2", "-ar", str(SR), "-i", "-", "-b:a", "192k", str(path)], out.astype(np.float32).tobytes())
+    print(path, f"{len(out) / SR:.1f}s")
+
+
+full = mixdown(ending, True)
+scale = 0.9 / np.abs(full).max()  # 플루트를 뺀 합주도 같은 크기로 맞춘다
 OUT.parent.mkdir(parents=True, exist_ok=True)
-ffmpeg(["-f", "f32le", "-ac", "2", "-ar", str(SR), "-i", "-", "-b:a", "192k", str(OUT)], out.astype(np.float32).tobytes())
-print(OUT, f"{len(out) / SR:.1f}s")
+save(full * scale, OUT)
+save(mixdown(ending_noflute, False) * scale, OUT.with_name("backing-noflute.mp3"))
 
 # ---- 바이올린 한 음씩 ----
 # 우리 악보의 음 = (녹음에서 가져올 마디, 박, 박 길이). 녹음의 음은 우리 음보다 온음 높다(D장조)
