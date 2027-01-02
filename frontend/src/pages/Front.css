@@ -248,3 +248,91 @@
     animation: none;
   }
 }
+
+/* 계정 컨트롤과 공연 프로그램북 형태의 대화상자 */
+.title {
+  box-sizing: border-box;
+  padding-top: clamp(68px, 11vh, 112px);
+  overflow: auto;
+}
+.title h1 { font-size: clamp(52px, 14vh, 144px); }
+.title-toolbar {
+  position: absolute;
+  top: clamp(12px, 2.6vh, 26px);
+  right: clamp(14px, 3vw, 40px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.title-toolbar button {
+  min-height: 42px;
+  padding: 0 18px;
+  border: 1px solid var(--gold);
+  border-radius: 2px;
+  background: rgb(11 18 48 / 0.88);
+  color: var(--cream);
+  font: 700 15px var(--text);
+  cursor: pointer;
+}
+.title-toolbar .title-signup { background: var(--foil); color: var(--navy); }
+.title-toolbar button:hover { filter: brightness(1.15); }
+.title-account { color: var(--cream); font-size: 16px; }
+.title-menu { display: grid; gap: 10px; justify-items: center; width: 100%; margin-top: 24px; }
+.title .title-note { font-size: 14px; color: var(--cream); margin: 0; }
+
+.account-dialog {
+  border: 0;
+  padding: 0;
+  margin: auto;
+  width: min(420px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font-family: var(--text);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 0.65);
+  overflow: auto;
+}
+.account-dialog::backdrop { background: rgb(7 11 29 / 0.78); }
+.account-paper {
+  box-sizing: border-box;
+  background: #fbf7ec;
+  border: 6px solid #fbf7ec;
+  outline: 3px double #b08a36;
+  outline-offset: -10px;
+  padding: 23px 25px 20px;
+}
+.account-heading { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #c9a24e; padding-bottom: 13px; }
+.account-heading h2 { margin: 0; font: 700 28px/1.2 var(--text); color: var(--navy); }
+.account-dialog button { cursor: pointer; font: 700 15px var(--text); }
+.account-dialog button:disabled { opacity: .55; cursor: wait; }
+.account-close { border: 0; background: transparent; font: 28px/1 sans-serif !important; color: var(--navy); width: 40px; height: 40px; }
+.account-dialog .account-intro { margin: 15px 0 20px; color: #605943; font-size: 14px; line-height: 1.5; text-shadow: none; }
+.account-form { display: grid; gap: 16px; }
+.account-form label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
+.account-form input:not([type="range"]) {
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  color: var(--navy);
+  background: #fffdf8;
+  border: 1px solid #b6ae9c;
+  border-radius: 2px;
+  font: 400 16px var(--text);
+}
+.account-form small { color: #68604d; font-size: 12px; font-weight: 400; }
+.account-dialog .account-error { color: var(--wine); margin: 0; font-size: 13px; text-shadow: none; }
+.account-primary { min-height: 46px; border: 1px solid #a77b2d; border-radius: 2px; background: var(--foil); color: var(--navy); }
+.account-primary:hover { filter: brightness(1.08); }
+.account-footer { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 20px; font-size: 13px; color: #605943; }
+.account-link { border: 0; background: transparent; color: var(--navy); padding: 5px; text-decoration: underline; text-underline-offset: 3px; }
+.account-dialog :is(button, input):focus-visible { outline: 2px solid #8a641b; outline-offset: 3px; }
+@media (max-width: 600px) {
+  .title h1 { font-size: 17vw; }
+  .title-toolbar { gap: 6px; }
+  .title-toolbar button { padding: 0 12px; }
+  .title nav { gap: 8px; }
+  .title nav button { min-height: 46px; font-size: 17px; }
+  .account-paper { padding: 18px 18px 16px; }
+}

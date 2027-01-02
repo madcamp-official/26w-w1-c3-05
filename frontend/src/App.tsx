@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useAccount } from "./account/useAccount";
 import { Backdrop } from "./pages/Backdrop";
 import { CastSheet } from "./pages/CastSheet";
 import { Ranking } from "./pages/Ranking";
@@ -9,6 +10,7 @@ import "./pages/Front.css";
 
 /** 주소로 화면을 나눈다. 뒤로 가기와 새로고침이 그대로 동작한다. */
 export function App() {
+  const account = useAccount();
   const [path, setPath] = useState(window.location.pathname);
   useEffect(() => {
     const sync = () => setPath(window.location.pathname);
@@ -30,7 +32,7 @@ export function App() {
   return (
     <>
       <Backdrop staring={!ranking} />
-      {ranking ? <Ranking onBack={home} /> : <Title onPlay={() => go("/play")} onPractice={() => go("/practice")} onRanking={() => go("/ranking")} />}
+      {ranking ? <Ranking onBack={home} /> : <Title account={account} onPlay={() => go("/play")} onPractice={() => go("/practice")} onRanking={() => go("/ranking")} />}
     </>
   );
 }
