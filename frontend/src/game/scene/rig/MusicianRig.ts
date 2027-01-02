@@ -79,6 +79,20 @@ export class MusicianRig {
     });
   }
 
+  /** 지금 자세를 적어 둔다. blendFrom과 함께 두 자세를 섞을 때 쓴다 */
+  snapshot() {
+    return [...this.rest.keys()].map((b) => ({ b, p: b.position.clone(), q: b.quaternion.clone() }));
+  }
+
+  /** 적어 둔 자세에서 지금 자세로 k(0~1)만큼만 간다. */
+  blendFrom(from: ReturnType<MusicianRig["snapshot"]>, k: number) {
+    if (k >= 1) return;
+    for (const { b, p, q } of from) {
+      b.position.lerpVectors(p, b.position.clone(), k);
+      b.quaternion.copy(q.slerp(b.quaternion, k));
+    }
+  }
+
   /** 1인칭에서는 팔과 손만 그린다. 머리와 몸통은 카메라 바로 앞이라 시야를 가린다. */
   setArmsOnly(on: boolean) {
     if (!on) {
