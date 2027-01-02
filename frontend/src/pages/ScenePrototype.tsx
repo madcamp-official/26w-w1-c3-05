@@ -3,6 +3,7 @@ import { OrbitControls } from "@react-three/drei";
 import { type RefObject, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MathUtils, Object3D, type PerspectiveCamera, Vector3 } from "three";
 import { BandNotes } from "../components/BandNotes";
+import { Directions } from "../components/Directions";
 import { FallingNotes } from "../components/FallingNotes";
 import { Hud } from "../components/Hud";
 import { Judgment } from "../components/Judgment";
@@ -433,6 +434,8 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
             <button onClick={onExit}>처음 화면</button>
           </footer>
         )}
+        {/* 악보 화면은 지시어가 악보에 적혀 있어 떨어지는 노트에서만 띄운다 */}
+        {instrument === "violin" && mode === "notes" && (busy || status === "listening") && <Directions time={time} />}
         <Judgment countdown={game.countdown} last={board.last} keys={keys} />
         {(status === "over" || (status === "clear" && revealed)) && <Result board={board} over={status === "over"} onRetry={start} onClose={stop} />}
         {status === "idle" && preview?.feat && revealed && (

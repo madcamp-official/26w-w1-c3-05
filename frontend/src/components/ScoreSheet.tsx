@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Articulation, Barline, Beam, Formatter, Modifier, Renderer, Stave, StaveHairpin, StaveNote, Tremolo, Voice } from "vexflow/bravura";
 import { COUNT_IN } from "../game/score/backing";
-import { BEAT, type ChartNote, DOUBLE_BAR_AFTER, DYNAMICS, HAIRPINS, LINES } from "../game/score/canonInC";
+import { BEAT, type ChartNote, DOUBLE_BAR_AFTER, DYNAMICS, HAIRPINS, LINES, TEMPO } from "../game/score/canonInC";
 
 export type Mark = "hit" | "fail" | null;
 
@@ -133,7 +133,7 @@ function drawLine(root: HTMLDivElement, chart: ChartNote[], clef: Clef, [first, 
     const mark = DYNAMICS[first + i];
     if (mark) svgElement(svg, "text", { x: notesByBar[i][0].getAbsoluteX(), y: bottom + 32, class: "dynamic" }).textContent = mark;
   });
-  if (first === 1) svgElement(svg, "text", { x: 46, y: 26, class: "tempo" }).textContent = "Maestoso";
+  if (first === 1) svgElement(svg, "text", { x: 46, y: 26, class: "tempo" }).textContent = TEMPO;
   else svgElement(svg, "text", { x: 8, y: 30, class: "measure-no" }).textContent = String(first);
 
   const tail = bars[bars.length - 1].at(-1)!;

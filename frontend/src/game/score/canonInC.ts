@@ -49,6 +49,8 @@ export const BEAT = 60 / BPM;
 export const BAR_COUNT = BARS.length;
 /** 원본 악보의 줄 나눔. [첫 마디, 끝 마디] */
 export const LINES: [number, number][] = [[1, 7], [8, 11], [12, 14], [15, 17], [18, 20], [21, 25], [26, 29], [30, 33]];
+/** 곡 첫머리의 빠르기말 */
+export const TEMPO = "Maestoso";
 export const DOUBLE_BAR_AFTER = [12, 20];
 export const DYNAMICS: Record<number, string> = { 1: "pp", 9: "p", 13: "mf", 21: "p", 25: "pp", 33: "ppp" };
 /** 셈여림 기호. from 마디 첫 음부터 to 마디 끝 음까지 */
