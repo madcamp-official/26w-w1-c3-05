@@ -15,7 +15,6 @@ if TYPE_CHECKING:
 
 
 JUDGED = "(perfect_count + great_count + good_count + wrong_count + miss_count)"
-POINTS = "perfect_count * 100 + great_count * 80 + good_count * 50"
 
 
 class PlayRecord(Base):
@@ -27,7 +26,7 @@ class PlayRecord(Base):
             "instrument IN ('flute','violin','piano','marimba')", name="ck_instrument"
         ),
         CheckConstraint("length(chart_id) > 0", name="ck_chart"),
-        CheckConstraint(f"score = {POINTS} AND {JUDGED} > 0", name="ck_score"),
+        CheckConstraint(f"score BETWEEN 0 AND 100000 AND {JUDGED} > 0", name="ck_score"),
         CheckConstraint(
             "perfect_count >= 0 AND great_count >= 0 AND good_count >= 0 "
             "AND wrong_count >= 0 AND miss_count >= 0",
@@ -54,7 +53,7 @@ class PlayRecord(Base):
     difficulty: Mapped[str]
     score: Mapped[int]
     accuracy: Mapped[Decimal] = mapped_column(
-        Numeric(5, 2), Computed(f"round(score * 1.0 / {JUDGED}, 2)")
+        Numeric(6, 3), Computed("score / 1000.0")
     )
     max_combo: Mapped[int]
     perfect_count: Mapped[int]

@@ -134,7 +134,7 @@ def test_public_reflects_save_and_rename(client):
     assert client.post("/api/records", json=body, headers=headers).status_code == 201
     assert client.patch("/api/users/me", json={"nickname": "새이름"}, headers=headers).is_success
     item = board(client)["items"][0]
-    assert (item["nickname"], item["score"], item["accuracy"]) == ("새이름", 180, 90)
+    assert (item["nickname"], item["score"], item["accuracy"]) == ("새이름", 90_000, 90)
 
 
 @pytest.mark.parametrize("query,field,code", [
