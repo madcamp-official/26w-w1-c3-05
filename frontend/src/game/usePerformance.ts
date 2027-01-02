@@ -26,6 +26,9 @@ export type JudgedNote = { noteId: number; key: string };
 const EMPTY: Board = { score: 0, combo: 0, maxCombo: 0, counts: { PERFECT: 0, GREAT: 0, GOOD: 0, WRONG: 0, MISS: 0 }, last: null };
 const WRONG_DURATION = 0.3;
 const INPUT_GRACE = 0.05;
+/** 대신 내는 음에 넘길 때 겹치는 시간과, 늦게 쳐도 내 음이 내는 가장 짧은 길이(초) */
+const OVERLAP = 0.03;
+const MIN_HAND_OFF = 0.15;
 
 type Options = {
   synth: ViolinSynth;
@@ -197,8 +200,11 @@ export function usePerformance({ synth, live, setGauge }: Options) {
       } else {
         // 같은 D 키라도 악보에 적힌 높이의 미가 난다
         const note = chart[first.current + hit.index];
-        // 조금 일찍 쳤으면 그만큼 더 끌어서 악보의 음이 끝나는 곳까지 닿게 한다
-        sound(note.pitch, note.sounds[0].duration + Math.max(0, -hit.offset));
+        const written = note.sounds[0].duration;
+        // 뒤 음을 대신 내주는 자리면 그 음이 시작하는 순간까지 끌어 빈틈 없이 넘긴다
+        const handOff = written < note.duration ? note.startTime + written - synth.now! : null;
+        // 아니면, 조금 일찍 쳤을 때 그만큼 더 끌어서 악보의 음이 끝나는 곳까지 닿게 한다
+        sound(note.pitch, handOff === null ? written + Math.max(0, -hit.offset) : Math.max(MIN_HAND_OFF, handOff + OVERLAP));
       }
       report(hit.judgment, hit.judgment === "EXTRA" ? -1 : hit.index);
       if (judge.current!.over) over();
