@@ -9,6 +9,8 @@ class Instrument(StrEnum):
     VIOLIN = "violin"
     PIANO = "piano"
     MARIMBA = "marimba"
+    TIMPANI = "timpani"
+    PERCUSSION = "percussion"
 
 
 class Difficulty(StrEnum):

@@ -22,6 +22,7 @@ import { Hall } from "../game/scene/props/Hall";
 import { MOOD_LABEL, moodOf } from "../game/scene/rig/gaze";
 import { codeOf, keyNoteOf } from "../game/score/keys";
 import { type Board, usePerformance } from "../game/usePerformance";
+import { useSaveResult } from "../game/useSaveResult";
 import "../theme.css";
 import "./ScenePrototype.css";
 
@@ -166,6 +167,7 @@ export function ScenePrototype({ account, onMember, practice = false, guest = fa
   const mood = moodOf(gauge);
   const game = usePerformance({ instrument, synth, live, setGauge, practice });
   const { status, board, start, stop, pause, resume, press } = game;
+  const save = useSaveResult({ status, board, instrument, level: game.level, official: game.official, token: practice || guest ? null : (account?.token ?? null) });
   const busy = status === "playing" || status === "paused";
   const time = useCallback(() => frozenTime ?? synth.heard, [synth]);
   /** 타악기는 가로 레인 하나로만 본다 */
@@ -444,7 +446,7 @@ export function ScenePrototype({ account, onMember, practice = false, guest = fa
         )}
         <Judgment countdown={game.countdown} last={board.last} keys={keys} />
         {(status === "over" || (status === "clear" && revealed)) && (
-          <Result board={board} over={status === "over"} onRetry={start} onClose={stop} onRank={account && guest && !practice && status === "clear" ? () => setInviting(true) : undefined} />
+          <Result board={board} save={save} over={status === "over"} onRetry={start} onClose={stop} onRank={account && guest && !practice && status === "clear" ? () => setInviting(true) : undefined} />
         )}
         {status === "idle" && preview?.feat && revealed && (
           <Result

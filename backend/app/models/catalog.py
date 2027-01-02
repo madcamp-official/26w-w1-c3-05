@@ -22,7 +22,7 @@ class Chart(Base):
     __tablename__ = "charts"
     __table_args__ = (
         UniqueConstraint("song_id", "instrument", "difficulty", "version", name="uq_chart_version"),
-        CheckConstraint("instrument IN ('flute','violin','piano','marimba')", name="ck_chart_instrument"),
+        CheckConstraint("instrument IN ('flute','violin','piano','marimba','timpani','percussion')", name="ck_chart_instrument"),
         CheckConstraint("difficulty IN ('easy','normal','hard')", name="ck_chart_difficulty"),
         CheckConstraint("version > 0 AND total_notes > 0", name="ck_chart_numbers"),
         CheckConstraint("length(id) > 0 AND length(file_path) > 0", name="ck_chart_text"),

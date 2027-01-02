@@ -186,3 +186,24 @@
     animation: none;
   }
 }
+/* 회원 기록의 저장 상태 */
+.result-page .result-save {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.result-page .result-save.failed {
+  color: var(--wine);
+}
+.sheet .result-save button {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+/* 저장 상태 한 줄만큼 판을 늘려 버튼이 잘리지 않게 한다 */
+.sheet:has(.result-save) .stage {
+  min-height: clamp(372px, 52vh, 452px);
+}

@@ -1,6 +1,5 @@
+import type { Instrument } from "../game/instruments";
 import type { Difficulty } from "../game/judgment/rules";
-
-export type Instrument = "flute" | "violin" | "piano" | "marimba";
 
 /** API 명세서 API-07의 RankingItem */
 export type RankingItem = {

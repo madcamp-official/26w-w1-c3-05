@@ -17,4 +17,4 @@ COPY app/ ./app/
 
 USER orchestra
 EXPOSE 8000
-CMD ["sh", "-ec", "python -m alembic upgrade head && python -m app.services.catalog && exec python -m uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-ec", "python -m alembic upgrade head && python -m app.services.catalog app/data/catalog.json && exec python -m uvicorn app.main:app --host 0.0.0.0 --port 8000"]
