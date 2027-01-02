@@ -345,7 +345,7 @@ body {
 .falling {
   display: block;
   width: 100%;
-  height: clamp(220px, 46vh, 420px);
+  height: clamp(165px, 34.5vh, 315px);
 }
 .lanes footer {
   color: var(--cream);
