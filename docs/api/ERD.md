@@ -36,7 +36,7 @@ erDiagram
     Users {
         UUID id PK
         VARCHAR account_type
-        VARCHAR nickname
+        VARCHAR nickname UK
         VARCHAR login_id UK
         VARCHAR password_hash
         DATETIME created_at
@@ -95,7 +95,7 @@ erDiagram
 |---|---|---|---|
 | PK | `id` | `UUID` | 사용자 식별자 |
 | – | `account_type` | `VARCHAR` | `GUEST` 또는 `MEMBER` |
-| – | `nickname` | `VARCHAR(12)` | 닉네임 · 중복 허용 |
+| UQ | `nickname` | `VARCHAR(12)` | 닉네임 · 중복 불가 (영문 대소문자 구분 없음) |
 | UQ | `login_id` | `VARCHAR(20)` | 로그인 ID · 게스트는 NULL |
 | – | `password_hash` | `VARCHAR` | 비밀번호 해시 · 게스트는 NULL |
 | – | `created_at` | `DATETIME` | 최초 등록 시각 |
@@ -193,21 +193,25 @@ erDiagram
 
 | 키 | 필드 | 자료형 | 설명 |
 |---|---|---|---|
-| PK | `id` | `VARCHAR` | `chart_id` (예: `canon-normal-v1`) |
+| PK | `id` | `VARCHAR` | `chart_id` (예: `canon-violin-normal-v1`) |
 | FK | `song_id` | `VARCHAR` | 곡 ID |
 | – | `instrument` | `VARCHAR` | 악기 |
 | – | `difficulty` | `VARCHAR` | `easy`, `normal`, `hard` |
 | – | `version` | `INT` | 악보 버전 |
 | – | `total_notes` | `INT` | 전체 음표 수 · 점수 계산에 사용 |
-| – | `file_path` | `VARCHAR` | 음표 데이터 파일 경로 |
+| – | `file_path` | `VARCHAR` | 음표 파일 경로 (예: `scores/canon/violin-normal-v1.json`) |
 
 - `UNIQUE (song_id, instrument, difficulty, version)`
-- 음표 데이터는 DB에 넣지 않고 파일로 둔다.
+- 음표 데이터는 DB에 넣지 않고 `frontend/public/scores/` 아래 JSON 파일로 둔다. 곡과는 `Songs.id` → `Charts.song_id` → `Charts.file_path`로 이어진다.
+- 프론트는 API-12에서 `file_path`를 받아 파일을 읽는다. 서버는 점수 계산에 `total_notes`만 쓴다. `total_notes`는 악보를 등록할 때 파일의 음표를 세어 넣는다.
+- 지금 캐논 음표는 `frontend/src/game/score/canonInC.ts` 코드 안에 있다. 난이도별 JSON 파일로 옮겨야 한다.
+- 랭킹은 `Charts`가 아니라 `BestRecords`에서 만든다. `Charts`는 `PlayRecords`를 참조하지 않고, `PlayRecords.chart_id`가 `Charts`를 참조한다.
 - 기록이 있는 악보 행은 고치거나 지우지 않는다. 악보가 바뀌면 새 버전 행을 추가한다.
 
 ## 9. 기존 DB에서 옮기기
 
 1. `Users`에 `account_type`(기존 행은 `GUEST`), `login_id`, `password_hash`를 추가한다.
+   겹치는 닉네임은 먼저 등록한 사용자만 그대로 두고 나머지는 뒤에 숫자를 붙인 다음 고유 제약을 건다.
 2. `Sessions`를 만들고 `Users.token_hash`를 옮긴 뒤 열을 지운다. 기존 게스트 토큰은 계속 쓸 수 있다.
 3. `Songs`와 `Charts`를 만들고, 기존 기록의 모든 `chart_id`를 `Charts`에 넣는다. `PlayRecords.chart_id`에 FK를 걸고 `instrument`, `difficulty` 열과 두 랭킹 인덱스를 지운다. `extra_hits`(기존 행은 0)를 추가한다.
 4. 기존 점수(판정 점수 합계)를 100,000점 만점으로 다시 계산한다. `score = 100,000 × 기존 score ÷ (전체 음표 수 × 100)`이며 전체 음표 수는 `Charts.total_notes`에서 읽는다. `accuracy`와 점수 제약(`ck_score`)도 바꾼다.

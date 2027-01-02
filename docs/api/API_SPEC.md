@@ -6,7 +6,7 @@
 
 | 버전 | 수정일 | 작성자 | 변경 내용 |
 |---|---|---|---|
-| v2.0 | 2027/01/02 | 신채훈 | 회원가입·로그인 추가, 곡·악보 테이블 추가, 점수를 기능명세서 기준 100,000점으로 변경, 곡(`song_id`)·악기·난이도별 최고 기록과 MAX COMBO·PERFECT PLAY 추가, `extra_hits` 다시 추가 |
+| v2.0 | 2027/01/02 | 신채훈 | 회원가입·로그인 추가, 곡·악보 테이블과 곡 목록 조회 추가, 닉네임 중복 금지, 점수를 기능명세서 기준 100,000점으로 변경, 곡(`song_id`)·악기·난이도별 최고 기록과 MAX COMBO·PERFECT PLAY 추가, `extra_hits` 다시 추가 |
 | v1.3 | 2027/01/01 | 나연우 | 기능명세서 기준으로 판정·점수·게이지·콤보·등급 규칙 통일, EXTRA 제거, 난이도별 게이지 정책 제거, Enum 및 기록 필드 수정 |
 | v1.2 | 2027/01/01 | 나연우 | 프론트엔드 및 백엔드 연동 기준 확립, 난이도와 추가 입력 이벤트를 반영한 필드 정의, 요청·응답 타입, DB 매핑 및 검증 예시 추가 |
 | v1.1 | 2027/01/01 | 신채훈 | 난이도 필드 및 조회 조건 추가, 점수·정확도·등급 기준 변경, 추가 입력 이벤트 처리, 난이도별 최고 기록과 랭킹 구분 |
@@ -29,6 +29,7 @@
 | 09 | POST | /api/auth/login | 로그인 | 없음 | 200 |
 | 10 | POST | /api/auth/logout | 로그아웃 | 필수 | 204 |
 | 11 | GET | /api/records/me/bests | 곡·악기·난이도별 내 최고 기록 | 필수 | 200 |
+| 12 | GET | /api/songs | 곡과 악보 목록 | 없음 | 200 |
 
 ## 연동 요약
 
@@ -45,9 +46,12 @@
 | 09 | `LoginBody` | `AuthResponse` | user, access_token, token_type |
 | 10 | 없음 | 없음 | 본문 없음 |
 | 11 | `BestsQuery` | `BestsResponse` | items |
+| 12 | 없음 | `SongsResponse` | items |
 
 **v2.0 주요 변경 사항**
 
+- 닉네임은 중복할 수 없다. 이미 쓰는 닉네임은 409 `NICKNAME_TAKEN`을 반환한다.
+- 곡과 악보 목록 조회(API-12)를 추가한다.
 - 회원가입·로그인(API-08~10)과 곡·악기·난이도별 최고 기록 조회(API-11)를 추가한다.
 - 점수는 기능명세서 기준 100,000점 만점이다. 정확도는 `score / 1000`이다.
 - API-04 요청에 `extra_hits`를 추가한다. MAX COMBO와 PERFECT PLAY 판정에 쓴다.
@@ -68,7 +72,7 @@
 - 인증은 API-01의 `guest_token` 또는 API-08·09의 `access_token`을 `Authorization: Bearer <token>`으로 전달한다. 서버가 토큰으로 사용자를 결정한다. 사용자 ID를 요청 본문으로 받지 않는다. 브라우저는 재접속을 위해 토큰을 보관한다. 게스트 토큰은 서버 폐기 전까지, 회원 토큰은 발급 후 30일 동안 유효하다. 게스트와 회원이 쓸 수 있는 API는 같다.
 - ID는 문자열이며 사용자·공연·기록 ID는 UUID, 시각은 서버가 기록하는 UTC ISO 8601 형식이다. 악기는 `flute`, `violin`, `piano`, `marimba`, 난이도는 `easy`, `normal`, `hard`, 모드는 `PRACTICE`, `LIVE`만 허용한다. API-04는 `LIVE`만 저장한다.
 - 정의되지 않은 본문 필드, 필수값 누락, 잘못된 타입은 422로 응답한다. 숫자 필드에 문자열이나 불리언을 허용하지 않는다.
-- 닉네임은 앞뒤 공백 제거 및 NFC 정규화 후 한글 완성형, 영문, 숫자, 밑줄로 구성한 2~12자다. 중복을 허용하며 동일인 판단은 user_id로 한다.
+- 닉네임은 앞뒤 공백 제거 및 NFC 정규화 후 한글 완성형, 영문, 숫자, 밑줄로 구성한 2~12자다. 게스트와 회원을 통틀어 중복할 수 없고, 영문 대소문자만 다른 것도 중복으로 본다. 동일인 판단은 user_id로 한다.
 
 - 프론트의 API 타입은 JSON과 같은 필드명을 사용한다. UUID와 UTC 시각은 문자열이다. 응답에 정의된 키를 생략하지 않는다. 값이 없을 때는 명시된 nullable 필드만 null로 반환한다.
 
@@ -157,6 +161,7 @@
 **실패 처리**
 
 - 422 `INVALID_NICKNAME` — 공통 닉네임 규칙 위반. 입력값을 유지하고 해당 필드 아래에 오류를 표시한다.
+- 409 `NICKNAME_TAKEN` — 이미 쓰는 닉네임이다. 입력값을 유지하고 다른 닉네임을 안내한다.
 
 ## API-02 현재 사용자 조회
 
@@ -188,7 +193,7 @@
 
 `PATCH /api/users/me`
 
-사용자 ID, 토큰, 가입 시각과 공연 기록은 유지한다. 기존과 같은 이름도 200을 반환한다. 공개 랭킹은 현재 닉네임을 표시한다.
+사용자 ID, 토큰, 가입 시각과 공연 기록은 유지한다. 자신의 현재 닉네임과 같으면 200을 반환한다. 공개 랭킹은 현재 닉네임을 표시한다.
 
 **Request Body**
 
@@ -215,6 +220,7 @@
 **실패 처리**
 
 - 422 `INVALID_NICKNAME` — 공통 닉네임 규칙 위반. 입력값을 유지하고 해당 필드 아래에 오류를 표시한다.
+- 409 `NICKNAME_TAKEN` — 이미 쓰는 닉네임이다. 입력값을 유지하고 다른 닉네임을 안내한다.
 - 401 — 기존 닉네임 변경을 취소하고 공통 인증 오류를 처리한다.
 
 ## API-04 실전 공연 결과 저장
@@ -243,7 +249,7 @@
   "mode": "LIVE",
   "instrument": "violin",
   "difficulty": "normal",
-  "chart_id": "canon-normal-v1",
+  "chart_id": "canon-violin-normal-v1",
   "extra_hits": 0,
   "judgments": [
     "PERFECT",
@@ -270,7 +276,7 @@
     "instrument": "violin",
     "difficulty": "normal",
     "song_id": "canon",
-    "chart_id": "canon-normal-v1",
+    "chart_id": "canon-violin-normal-v1",
     "result": "CLEAR",
     "score": 81000,
     "accuracy": 81.0,
@@ -411,7 +417,7 @@ page와 size는 요청한 페이지 번호와 페이지 크기다. total은 필�
       "instrument": "violin",
       "difficulty": "normal",
       "song_id": "canon",
-      "chart_id": "canon-normal-v1",
+      "chart_id": "canon-violin-normal-v1",
       "result": "CLEAR",
       "score": 81000,
       "accuracy": 81.0,
@@ -462,7 +468,7 @@ page와 size는 요청한 페이지 번호와 페이지 크기다. total은 필�
     "instrument": "violin",
     "difficulty": "normal",
     "song_id": "canon",
-    "chart_id": "canon-normal-v1",
+    "chart_id": "canon-violin-normal-v1",
     "result": "CLEAR",
     "score": 81000,
     "accuracy": 81.0,
@@ -542,7 +548,7 @@ page와 size는 요청한 페이지 번호와 페이지 크기다. total은 필�
 3. 서버에 먼저 저장된 기록(played_at 오름차순)
 4. 세 값까지 같으면 record_id의 문자열 오름차순
 
-공동 순위 없이 1부터 연속으로 부여한다. 2페이지의 첫 순위는 size가 20이면 21이다. 같은 닉네임을 쓰는 다른 사용자의 기록은 각각 표시한다.
+공동 순위 없이 1부터 연속으로 부여한다. 2페이지의 첫 순위는 size가 20이면 21이다.
 
 
 ## API-08 회원가입
@@ -582,6 +588,7 @@ page와 size는 요청한 페이지 번호와 페이지 크기다. total은 필�
 **실패 처리**
 
 - 409 `LOGIN_ID_TAKEN` — 이미 쓰는 ID다.
+- 409 `NICKNAME_TAKEN` — 다른 사용자가 쓰는 닉네임이다. 게스트 전환 시 자기 닉네임은 그대로 쓸 수 있다.
 - 409 `ALREADY_MEMBER` — 회원 토큰으로 호출했다.
 - 422 `INVALID_LOGIN_ID` / `INVALID_PASSWORD` / `INVALID_NICKNAME` — 해당 필드 아래에 오류를 표시한다.
 - 401 `INVALID_TOKEN` — 보낸 토큰이 잘못됐다. 새 회원을 대신 만들지 않는다.
@@ -637,6 +644,39 @@ page와 size는 요청한 페이지 번호와 페이지 크기다. total은 필�
 ```
 
 `best_combo`는 역대 최대 콤보이며 최고 점수를 낸 판의 값과 다를 수 있다. `is_max_combo`, `is_perfect_play`는 한 번이라도 달성하면 true다.
+
+## API-12 곡과 악보 목록
+
+`GET /api/songs`
+
+곡마다 악보 목록을 함께 반환한다. 곡·악기·난이도마다 최신 버전 하나만 포함한다. 프론트는 `file_path`의 JSON 파일에서 음표를 읽고, API-04에 그 `chart_id`를 보낸다.
+
+**Response Body · 200**
+
+```json
+{
+  "items": [
+    {
+      "song_id": "canon",
+      "title": "캐논",
+      "composer": "파헬벨",
+      "bpm": 66,
+      "duration_ms": 120000,
+      "charts": [
+        {
+          "chart_id": "canon-violin-normal-v1",
+          "instrument": "violin",
+          "difficulty": "normal",
+          "total_notes": 10,
+          "file_path": "scores/canon/violin-normal-v1.json"
+        }
+      ]
+    }
+  ]
+}
+```
+
+길이와 음표 수는 예시 값이다.
 
 ## 부록 A. 프론트엔드 TypeScript 타입
 
@@ -724,6 +764,22 @@ export type BestRecord = {
   best_record_id: UUID;
   updated_at: UtcTime;
 };
+export type Chart = {
+  chart_id: string;
+  instrument: Instrument;
+  difficulty: Difficulty;
+  total_notes: number;
+  file_path: string;
+};
+export type Song = {
+  song_id: string;
+  title: string;
+  composer: string;
+  bpm: number;
+  duration_ms: number;
+  charts: Chart[];
+};
+export type SongsResponse = { items: Song[] };
 export type BestsQuery = { song_id?: string };
 export type BestsResponse = { items: BestRecord[] };
 export type LoginBody = { login_id: string; password: string };
