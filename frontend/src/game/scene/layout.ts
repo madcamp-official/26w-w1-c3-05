@@ -27,6 +27,8 @@ export const MY_LOOK: Look = { body: "man", hair: "#1d1512", bowTie: "#101014" }
 export const MY_HOLD = { x: 0.1, y: 0.1, z: -0.06, yaw: 8, pitch: 40, roll: 28 };
 /** 팀파니를 칠 때의 내 몸. 팔이 화면 아래에서 들어오도록 눈보다 많이 낮고 앞쪽에 둔다 */
 export const MY_TIMPANI_BODY: [number, number, number] = [MY_EYE[0], MY_EYE[1] - 1.9, MY_EYE[2] + 0.42];
+/** 플루트를 불 때의 내 몸. 팔이 짧아서, 악기가 놓이는 화면 오른쪽으로 몸을 옮겨 둔다 */
+export const MY_FLUTE_BODY: [number, number, number] = [MY_EYE[0] - 0.25, MY_EYE[1] - 1.75, MY_EYE[2] + 0.28];
 export const CONDUCTOR: [number, number, number] = [0, 0.34, 4.75];
 /** 내가 앉는 단의 높이. 앞사람에 안 가리게 살짝 올린다 */
 export const RISER = 0.35;

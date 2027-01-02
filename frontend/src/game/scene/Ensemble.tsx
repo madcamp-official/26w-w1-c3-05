@@ -4,10 +4,11 @@ import { type RefObject, useEffect, useMemo, useRef } from "react";
 import { type Group, MathUtils, Vector3 } from "three";
 import { type Grade, bowTiming } from "../curtain";
 import { BPM, originalChart } from "../score/canonInC";
-import { MY_BODY, MY_EYE, MY_HOLD, MY_LOOK, MY_TIMPANI_BODY, type Seat } from "./layout";
+import { MY_BODY, MY_EYE, MY_FLUTE_BODY, MY_HOLD, MY_LOOK, MY_TIMPANI_BODY, type Seat } from "./layout";
 import { createMarimba, createPiano, createTimpani } from "./props/instrumentBlockout";
 import { Chair, MusicStand } from "./props/stageProps";
 import type { PlayerInput } from "./rig/posture";
+import { type Breath, FlutePlayer } from "./rig/FlutePlayer";
 import { StandInPlayer } from "./rig/StandInPlayer";
 import { type DrumHit, TimpaniPlayer } from "./rig/TimpaniPlayer";
 import { ViolinPlayer } from "./rig/ViolinPlayer";
@@ -19,7 +20,7 @@ export type Live = Pick<PlayerInput, "songTime" | "clock" | "gauge" | "glanceUnt
   /** 내가 팀파니를 칠 때, 북마다 마지막으로 친 것 */
   hits: (DrumHit | undefined)[];
   /** 내가 플루트를 불 때, 마지막으로 분 음. at은 clock 기준 */
-  blow: { pitch: string; at: number; duration: number } | null;
+  blow: Breath | null;
   /** 커튼콜 중이면 시작 시각(clock 기준), 객석 반응의 등급, 나를 돌아볼 단원 */
   curtain: { at: number; grade: Grade; starers: Set<string> } | null;
 };
@@ -99,22 +100,37 @@ export function Me({ live, firstPerson }: { live: RefObject<Live>; firstPerson: 
 }
 
 /**
- * 플루트를 부는 나. 1인칭 모델은 아직 없어서 다른 시점에서만 임시 연주자를 앉혀 둔다.
- * 1인칭 모델은 여기에 붙이고, 부는 음은 live.blow로 읽는다.
+ * 플루트를 부는 나. 내 자리 시점에서는 악기를 앞으로 내밀어 두 손이 보이게 하고,
+ * 다른 시점에서는 그 자세가 어색해서 플루트 단원과 같은 연주자를 대신 앉혀 둔다.
  */
 export function MyFlute({ live, firstPerson }: { live: RefObject<Live>; firstPerson: boolean }) {
   const { scene } = useGLTF(MODEL[MY_LOOK.body]);
-  const player = useMemo(() => new StandInPlayer(scene, "flute", 0.5, MY_LOOK), [scene]);
+  const player = useMemo(() => {
+    const me = new FlutePlayer(scene, MY_LOOK);
+    me.setFirstPerson(true);
+    return me;
+  }, [scene]);
+  const seated = useMemo(() => new StandInPlayer(scene, "flute", 0.5, MY_LOOK), [scene]);
   const watcher = useMemo(() => new Vector3(...MY_EYE), []);
+  const body = useRef<Group>(null);
   useFrame((_, delta) => {
     const s = live.current;
-    player.update({ ...s, songTime: s.curtain ? null : s.songTime, dt: Math.min(delta, 0.05), bpm: BPM, watcher });
+    const input = { ...s, dt: Math.min(delta, 0.05), bpm: BPM, watcher };
+    if (!firstPerson) return seated.update({ ...input, songTime: s.curtain ? null : s.songTime });
+    player.update({ ...input, rest: s.curtain !== null }, s.blow);
+    const down = s.curtain ? bowTiming(s.clock - s.curtain.at).rise : 0;
+    body.current!.position.y = MY_FLUTE_BODY[1] - 0.9 * down;
   });
   return (
-    <group position={[MY_BODY[0], 0, MY_BODY[2]]} visible={!firstPerson}>
-      <primitive object={player.object} />
-      <Chair />
-    </group>
+    <>
+      <group ref={body} position={MY_FLUTE_BODY} visible={firstPerson}>
+        <primitive object={player.object} />
+      </group>
+      <group position={[MY_BODY[0], 0, MY_BODY[2]]} visible={!firstPerson}>
+        <primitive object={seated.object} />
+        <Chair />
+      </group>
+    </>
   );
 }
 
