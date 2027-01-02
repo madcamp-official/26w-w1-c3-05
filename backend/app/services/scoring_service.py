@@ -1,5 +1,4 @@
 from collections import Counter
-from decimal import Decimal, ROUND_HALF_UP
 
 from app.core.constants import GameResult, Grade, Judgment
 from app.schemas.scoring import (
@@ -14,7 +13,9 @@ INITIAL_GAUGE = 70
 MIN_GAUGE = 0
 MAX_GAUGE = 100
 
-SCORE_POINTS = {
+MAX_SCORE = 100_000
+# Percent of a note's share of MAX_SCORE.
+SCORE_WEIGHT = {
     Judgment.PERFECT: 100,
     Judgment.GREAT: 80,
     Judgment.GOOD: 50,
@@ -22,12 +23,14 @@ SCORE_POINTS = {
     Judgment.MISS: 0,
 }
 
+# Difficulty is determined by chart density and timing windows, not gauge.
 GAUGE_DELTA = {
-    Judgment.PERFECT: 2,
-    Judgment.GREAT: 1,
-    Judgment.GOOD: 0,
-    Judgment.WRONG: -8,
-    Judgment.MISS: -10,
+    "PERFECT": 2,
+    "GREAT": 1,
+    "GOOD": 0,
+    "WRONG": -8,
+    "MISS": -10,
+    "EXTRA": -2,
 }
 
 
@@ -35,16 +38,22 @@ class ScoringValidationError(ValueError):
     """Raised when a submitted play cannot represent a valid chart run."""
 
 
-def grade_from_accuracy(accuracy: float) -> Grade:
-    if accuracy >= 95:
+def score_from_weight(weight: int, total_notes: int) -> int:
+    """Scale the summed note weights to MAX_SCORE, rounding half up only once."""
+    full = total_notes * 100
+    return (2 * MAX_SCORE * weight + full) // (2 * full)
+
+
+def grade_from_score(score: int) -> Grade:
+    if score >= 95_000:
         return Grade.S
-    if accuracy >= 90:
+    if score >= 90_000:
         return Grade.A
-    if accuracy >= 80:
+    if score >= 80_000:
         return Grade.B
-    if accuracy >= 70:
+    if score >= 70_000:
         return Grade.C
-    if accuracy >= 60:
+    if score >= 60_000:
         return Grade.D
     return Grade.F
 
@@ -59,11 +68,12 @@ def calculate_score(request: ScoreCalculationRequest) -> ScoreCalculationResult:
         raise ScoringValidationError("Instrument does not match chart metadata.")
     if request.difficulty != chart.difficulty:
         raise ScoringValidationError("Difficulty does not match chart metadata.")
-    if len(request.judgments) > chart.total_notes:
+    if sum(j != "EXTRA" for j in request.judgments) > chart.total_notes:
         raise ScoringValidationError("Judgment count exceeds chart note count.")
 
     gauge = INITIAL_GAUGE
-    score = 0
+    extra_hits = 0
+    weight = 0
     combo = 0
     max_combo = 0
     counts = Counter({judgment.value: 0 for judgment in Judgment})
@@ -74,10 +84,16 @@ def calculate_score(request: ScoreCalculationRequest) -> ScoreCalculationResult:
         if game_over:
             raise ScoringValidationError("Judgments cannot continue after GAME_OVER.")
 
+        if judged_count == chart.total_notes:
+            raise ScoringValidationError("Events cannot continue after the last note.")
+        gauge = max(MIN_GAUGE, min(MAX_GAUGE, gauge + GAUGE_DELTA[judgment]))
+        if judgment == "EXTRA":
+            extra_hits += 1
+            game_over = gauge == MIN_GAUGE
+            continue
         judged_count += 1
         counts[judgment.value] += 1
-        score += SCORE_POINTS[judgment]
-        gauge = max(MIN_GAUGE, min(MAX_GAUGE, gauge + GAUGE_DELTA[judgment]))
+        weight += SCORE_WEIGHT[judgment]
 
         if judgment in (Judgment.PERFECT, Judgment.GREAT, Judgment.GOOD):
             combo += 1
@@ -94,10 +110,8 @@ def calculate_score(request: ScoreCalculationRequest) -> ScoreCalculationResult:
         )
 
     result = GameResult.GAME_OVER if game_over else GameResult.CLEAR
-    accuracy_decimal = Decimal(score) / Decimal(judged_count)
-    accuracy = float(
-        accuracy_decimal.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    )
+    # Notes left unplayed after a game over still count toward the total.
+    score = score_from_weight(weight, chart.total_notes)
 
     return ScoreCalculationResult(
         chart_id=chart.chart_id,
@@ -105,10 +119,11 @@ def calculate_score(request: ScoreCalculationRequest) -> ScoreCalculationResult:
         difficulty=request.difficulty,
         result=result.value,
         score=score,
-        accuracy=accuracy,
-        grade=grade_from_accuracy(accuracy).value,
+        accuracy=score / 1000,
+        grade=grade_from_score(score).value,
         max_combo=max_combo,
         final_gauge=gauge,
+        extra_hits=extra_hits,
         judged_count=judged_count,
         total_notes=chart.total_notes,
         counts=JudgmentCounts(**dict(counts)),

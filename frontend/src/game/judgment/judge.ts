@@ -1,5 +1,5 @@
 import type { Note, NoteKey } from "../score/types";
-import { type Judgment, type Rules, START_GAUGE, WEIGHT } from "./rules";
+import { type Feat, type Judgment, type JudgmentEvent, type Rules, GAUGE_DELTA, START_GAUGE, WEIGHT } from "./rules";
 
 export type Hit = { judgment: Judgment; index: number; offset: number } | { judgment: "EXTRA" };
 
@@ -7,8 +7,8 @@ export type Hit = { judgment: Judgment; index: number; offset: number } | { judg
 export class Judge {
   /** 음표 순서대로의 판정. 아직이면 null */
   readonly results: (Judgment | null)[];
-  /** 판정이 난 순서대로. 서버에 보낼 배열이다 */
-  readonly judgments: Judgment[] = [];
+  /** EXTRA까지 발생 순서대로 기록한다. 서버 요청의 judgments와 같은 구조다. */
+  readonly judgments: JudgmentEvent[] = [];
   readonly counts: Record<Judgment, number> = { PERFECT: 0, GREAT: 0, GOOD: 0, WRONG: 0, MISS: 0 };
   gauge = START_GAUGE;
   combo = 0;
@@ -29,7 +29,22 @@ export class Judge {
   }
 
   get done() {
-    return this.judgments.length === this.notes.length;
+    return this.judgments.length - this.extraHits === this.notes.length;
+  }
+
+  /** 끝까지 마쳤고 WRONG, MISS, 박자 밖 입력이 하나도 없다. API 명세의 is_max_combo */
+  get isMaxCombo() {
+    return this.done && !this.over && this.counts.WRONG + this.counts.MISS + this.extraHits === 0;
+  }
+
+  /** MAX COMBO이면서 모든 음표가 PERFECT. API 명세의 is_perfect_play */
+  get isPerfectPlay() {
+    return this.isMaxCombo && this.counts.PERFECT === this.notes.length;
+  }
+
+  /** 둘 다 되면 PERFECT PLAY 하나만 */
+  get feat(): Feat | null {
+    return this.isPerfectPlay ? "perfect" : this.isMaxCombo ? "max" : null;
   }
 
   /** 100,000점 만점. 마지막에 한 번만 반올림한다 */
@@ -63,7 +78,9 @@ export class Judge {
     for (let i = this.first; i < this.notes.length; i++) {
       const diff = time - this.notes[i].startTime;
       if (diff < -window.GOOD) break;
-      if (this.results[i] === null && Math.abs(diff) <= window.GOOD && Math.abs(diff) < Math.abs(offset)) {
+      // 두 키를 함께 치는 자리(같은 시각)에서는 누른 키의 음표를 먼저 고른다
+      const closer = Math.abs(diff) < Math.abs(offset) || (diff === offset && this.notes[i].key === key && this.notes[index].key !== key);
+      if (this.results[i] === null && Math.abs(diff) <= window.GOOD && closer) {
         index = i;
         offset = diff;
       }
@@ -71,7 +88,8 @@ export class Judge {
     if (index < 0) {
       if (time < this.notes[0].startTime - window.GOOD) return null;
       this.extraHits++;
-      this.change(this.rules.extra);
+      this.judgments.push("EXTRA");
+      this.change(GAUGE_DELTA.EXTRA);
       return { judgment: "EXTRA" };
     }
     const miss = Math.abs(offset);
@@ -87,7 +105,7 @@ export class Judge {
     this.counts[judgment]++;
     this.combo = judgment === "WRONG" || judgment === "MISS" ? 0 : this.combo + 1;
     this.maxCombo = Math.max(this.maxCombo, this.combo);
-    this.change(this.rules.gauge[judgment]);
+    this.change(GAUGE_DELTA[judgment]);
   }
 
   private change(by: number) {

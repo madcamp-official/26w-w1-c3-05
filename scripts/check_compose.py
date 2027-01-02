@@ -34,6 +34,13 @@ def request(base, path, *, body=None, token=None, headers=None, status=200, meth
 def check_http(base):
     health, _ = request(base, "/api/health")
     assert json.loads(health)["status"] == "ok"
+    docs, mime = request(base, "/api/docs")
+    assert mime == "text/html" and b"SwaggerUIBundle" in docs and b"/api/openapi.json" in docs
+    redoc, mime = request(base, "/api/redoc")
+    assert mime == "text/html" and b"/api/openapi.json" in redoc
+    schema, mime = request(base, "/api/openapi.json")
+    assert mime == "application/json"
+    assert "get" in json.loads(schema)["paths"]["/api/health"]
     ranking, _ = request(base, "/api/leaderboard?difficulty=normal&size=1")
     assert json.loads(ranking)["size"] == 1
     request(base, "/api/users/me", status=401)

@@ -1,11 +1,12 @@
 # MADchestra API 명세서
 
-**현재 버전: v2.0 (검토 중)** · 2027/01/02 · 작성자 나연우, 신채훈
+**현재 버전: v2.1** · 2027/01/02 · 작성자 나연우, 신채훈
 
 ## 변경 이력
 
 | 버전 | 수정일 | 작성자 | 변경 내용 |
 |---|---|---|---|
+| v2.1 | 2027/01/02 | 개발팀 | #32 검토안과 #37 구현을 통합. S~F 등급, 난이도 공통 인내심, 순서 있는 EXTRA 이벤트, 모든 곡 기본 조회 확정 |
 | v2.0 | 2027/01/02 | 신채훈 | 회원가입·로그인 추가, 곡·악보 테이블과 곡 목록 조회 추가, 닉네임 중복 금지, 점수를 기능명세서 기준 100,000점으로 변경, 곡(`song_id`)·악기·난이도별 최고 기록과 MAX COMBO·PERFECT PLAY 추가, `extra_hits` 다시 추가 |
 | v1.3 | 2027/01/01 | 나연우 | 기능명세서 기준으로 판정·점수·게이지·콤보·등급 규칙 통일, EXTRA 제거, 난이도별 게이지 정책 제거, Enum 및 기록 필드 수정 |
 | v1.2 | 2027/01/01 | 나연우 | 프론트엔드 및 백엔드 연동 기준 확립, 난이도와 추가 입력 이벤트를 반영한 필드 정의, 요청·응답 타입, DB 매핑 및 검증 예시 추가 |
@@ -14,7 +15,7 @@
 
 ## 개요
 
-실전 공연 기록과 랭킹을 다룬다. 게스트는 닉네임만으로 플레이하고 랭킹에 등록한다. 회원은 로그인해 어느 기기에서든 자기 최고 기록을 본다. 지금 곡은 `canon` 하나다.
+실전 공연 기록과 랭킹을 다룬다. 시작 화면의 게스트는 계정 없이 플레이하고 공개 랭킹을 조회할 수 있지만 기록을 저장하지 않는다. 공개 랭킹은 회원 계정만 대상이다. 회원은 로그인해 어느 기기에서든 자기 최고 기록을 조회할 수 있다. 기획 곡은 `canon`이다. 실제 카탈로그에 곡과 악보를 등록한 뒤 기록 저장이 가능하다. 회원가입·로그인·닉네임 변경은 프론트와 연동되었으며, 카탈로그 등록 및 실전 결과 저장 연동은 후속 작업이다.
 
 | ID | Method | 경로 | 용도 | 인증 | 성공 |
 |---|---|---|---|---|---|
@@ -48,23 +49,21 @@
 | 11 | `BestsQuery` | `BestsResponse` | items |
 | 12 | 없음 | `SongsResponse` | items |
 
-**v2.0 주요 변경 사항**
+**v2.1 주요 변경 사항**
 
 - 닉네임은 중복할 수 없다. 이미 쓰는 닉네임은 409 `NICKNAME_TAKEN`을 반환한다.
 - 곡과 악보 목록 조회(API-12)를 추가한다.
 - 회원가입·로그인(API-08~10)과 곡·악기·난이도별 최고 기록 조회(API-11)를 추가한다.
 - 점수는 기능명세서 기준 100,000점 만점이다. 정확도는 `score / 1000`이다.
-- API-04 요청에 `extra_hits`를 추가한다. MAX COMBO와 PERFECT PLAY 판정에 쓴다.
+- API-04는 `judgments`에 `EXTRA`를 발생 순서대로 포함한다. 서버가 `extra_hits`를 집계하며 별도 요청 필드는 받지 않는다.
 - `PlayRecord`에 `song_id`, `extra_hits`, `is_max_combo`, `is_perfect_play`를 추가한다.
 - API-01~07의 기존 경로와 필드 이름은 그대로다. 추가한 조회 파라미터 `song_id`는 생략할 수 있다.
 
-**아직 정하지 않은 항목** (기능명세서와 이 문서가 다르며, 이번 버전은 v1.3 내용을 그대로 둔다)
+**확정 정책**
 
-| 항목 | 기능명세서 v1.1 | 이 문서 |
-|---|---|---|
-| 등급 기준 | S 97 · A 95 · B 90 · C 80 · D | S 95 · A 90 · B 80 · C 70 · D 60 · F |
-| 인내심 증감량 | 난이도마다 다름 | 모든 난이도 같음 |
-| 칠 음표가 없을 때 누르기 | 인내심 감소 | `extra_hits`로 세기만 하고 인내심은 그대로 |
+- 등급은 S/A/B/C/D/F이며 기준 점수는 각각 95,000/90,000/80,000/70,000/60,000/60,000 미만이다.
+- 모든 난이도에 동일한 인내심 변화를 적용한다. EXTRA는 인내심만 2 감소시키고 점수와 콤보에 영향을 주지 않는다.
+- 곡 조회 파라미터 `song_id`를 생략하면 모든 곡에서 조회한다. 현재 구현을 유지한다.
 
 ## 공통 규칙
 
@@ -86,7 +85,8 @@
 | user.account_type | string | `GUEST` 또는 `MEMBER` |
 | user.login_id | string 또는 null | 회원의 로그인 ID. 게스트는 null. 본인에게만 반환한다 |
 | guest_token | string | API-01에서만 반환하는 토큰 |
-| token_type | string | API-01에서만 반환하며 값은 `Bearer` |
+| access_token | string | API-08·09에서만 반환하는 회원 토큰 |
+| token_type | string | API-01·08·09에서 반환하며 값은 `Bearer` |
 
 ## 공통 Enum 정의
 
@@ -96,11 +96,12 @@
 | `Difficulty` | `easy`, `normal`, `hard` | 악보 난이도 |
 | `Mode` | `PRACTICE`, `LIVE` | 게임 모드. API-04는 LIVE만 허용 |
 | `Judgment` | `PERFECT`, `GREAT`, `GOOD`, `WRONG`, `MISS` | 음표 판정 |
+| `JudgmentEvent` | Judgment 또는 `EXTRA` | 발생 순서대로 전송할 이벤트 |
 | `Result` | `CLEAR`, `GAME_OVER` | 공연 결과 |
 | `Grade` | `S`, `A`, `B`, `C`, `D`, `F` | 최종 등급 |
 | `AccountType` | `GUEST`, `MEMBER` | 사용자 종류 |
 
-`EXTRA`는 v1.3에서 제거한다. `JudgmentEvent`도 별도로 사용하지 않고 `Judgment`만 사용한다. 프론트엔드 TypeScript 타입과 백엔드 Python Enum은 위 허용값을 동일하게 유지한다.
+`EXTRA`는 연주할 음표가 없을 때의 추가 입력이다. 실제 음표 판정에는 포함되지 않으므로 `counts`에는 다섯 Judgment만 둔다. 프론트와 백엔드는 동일한 JudgmentEvent 계약을 사용한다.
 
 ## 실패 응답
 
@@ -132,7 +133,7 @@
 
 `POST /api/users`
 
-닉네임만으로 플레이하는 게스트를 만든다. 게임이 끝난 뒤에 닉네임을 받는 경우에도 이 API를 호출한 다음 API-04로 결과를 저장한다. guest_token은 이 응답에서만 반환하며 예시 문자열은 실제 토큰으로 교체한다. 성공 후 악기 선택으로 이동한다.
+기존 클라이언트와 게스트 계정 전환을 위해 유지하는 API다. 새 시작 화면의 게스트 모드는 이 API를 호출하지 않으며 기록을 저장하지 않는다. 기존 게스트 토큰으로 저장된 개인 기록은 게스트 상태에서는 공개 랭킹에서 제외된다. guest_token은 이 응답에서만 반환한다.
 
 **Request Body**
 
@@ -236,10 +237,9 @@
 | instrument | 문자열 | 공통 악기 값 중 하나 |
 | difficulty | 문자열 | 공통 난이도 값 중 하나 |
 | chart_id | 문자열 | 서버 `Charts`에 등록된 악보 버전. 곡, 악기, 난이도, 전체 음표 수를 가진다. |
-| extra_hits | integer | 칠 음표가 없을 때 누른 횟수. 0 이상. 화면에는 Miss로 보이지만 `MISS`에는 넣지 않는다. |
-| judgments | 문자열 배열 | 실제 판정된 음표의 결과를 발생 순서대로 담는다. 허용값은 PERFECT, GREAT, GOOD, WRONG, MISS다. 미입력은 MISS로 포함하며 게임 오버 이후 판정되지 않은 음표는 제외한다. |
+| judgments | 문자열 배열 | 실제 음표 판정과 EXTRA를 발생 순서대로 담는다. 허용값은 PERFECT, GREAT, GOOD, WRONG, MISS, EXTRA다. 미입력은 MISS로 포함한다. EXTRA는 음표 수에 포함하지 않으며 마지막 음표 또는 게임 오버 뒤의 이벤트는 보내지 않는다. 1~50,000개 이벤트. |
 
-위 7개 필드는 모두 필수다. `song_id`는 보내지 않는다. 서버가 `Charts`에서 읽는다. 프론트는 점수, 정확도, 등급, 콤보, 게이지, 클리어 여부를 제출하지 않는다. 서버가 `Charts` 정보와 judgments를 기준으로 계산한다.
+위 6개 필드는 모두 필수다. `extra_hits`와 `song_id`는 보내지 않는다. 서버가 `judgments`에서 EXTRA 횟수를 집계하고 `Charts`에서 곡 ID를 읽는다. 프론트는 점수, 정확도, 등급, 콤보, 게이지, 클리어 여부를 제출하지 않는다. 서버가 `Charts` 정보와 judgments를 기준으로 계산한다.
 
 **Request Body**
 
@@ -250,7 +250,6 @@
   "instrument": "violin",
   "difficulty": "normal",
   "chart_id": "canon-violin-normal-v1",
-  "extra_hits": 0,
   "judgments": [
     "PERFECT",
     "PERFECT",
@@ -265,6 +264,8 @@
   ]
 }
 ```
+
+예를 들어 첫 PERFECT 직후 구간 밖 키를 누른 뒤 GREAT를 판정했다면 배열은 `["PERFECT", "EXTRA", "GREAT", ...]`처럼 보낸다. 순서가 인내심 계산에 영향을 준다.
 
 **Response Body · 최초 저장 201 / 동일 요청 재시도 200**
 
@@ -365,7 +366,7 @@ API-04의 `record`, API-05의 `items[]`, API-06의 `best`가 같은 구조를 �
 
 ### 계산 규칙
 
-모든 난이도에 동일한 판정별 점수·게이지·콤보 정책을 적용한다. 난이도는 악보 및 기록 분류에만 사용한다.
+모든 난이도에 동일한 판정별 점수·게이지·콤보 정책을 적용한다. 악보 및 기존 프론트 판정 시간 범위로 난이도를 구분하고, 기록을 난이도별로 분류한다.
 
 | 판정 | 점수 비중 | 게이지 변화 | 콤보 |
 |---|---:|---:|---|
@@ -374,15 +375,16 @@ API-04의 `record`, API-05의 `items[]`, API-06의 `best`가 같은 구조를 �
 | GOOD | 50% | 0 | +1 |
 | WRONG | 0% | -8 | 0으로 초기화 |
 | MISS | 0% | -10 | 0으로 초기화 |
+| EXTRA | 점수에 포함하지 않음 | -2 | 유지 |
 
 1. 인내심 게이지는 70에서 시작한다. 각 판정 직후 게이지 변화량을 적용하고 0~100 범위로 제한한다. 게이지가 0이 되는 즉시 `GAME_OVER`이며 이후 판정은 처리하지 않는다. 마지막 음표까지 게이지가 1 이상이면 `CLEAR`다.
 2. `score = 100,000 × (PERFECT × 1.0 + GREAT × 0.8 + GOOD × 0.5) ÷ 악보의 전체 음표 수`이며 마지막에 한 번만 정수로 반올림한다. 게임 오버도 전체 음표 수로 나눈다. 콤보 및 남은 게이지에 따른 보너스는 없다.
 3. `accuracy = score / 1000`이다.
 4. 등급 Enum은 기능명세서에 따라 S, A, B, C, D, F를 사용한다. 점수 구간은 기존 API 초안의 기준을 이어받아 정확도 기준 S ≥ 95, A ≥ 90, B ≥ 80, C ≥ 70, D ≥ 60, F < 60으로 적용한다. 게임 오버도 등급을 산출하며 클리어 여부는 `result`로 구분한다.
 5. 콤보는 PERFECT·GREAT·GOOD에서 1씩 증가한다. WRONG 또는 MISS가 발생하면 현재 콤보를 0으로 초기화한다. `max_combo`는 플레이 중 기록한 현재 콤보의 최댓값이다. 콤보에 따른 점수 배율이나 추가 점수는 적용하지 않는다.
-6. `final_gauge`는 공연 종료 시 게이지를 정수로 반올림한 값이다. `GAME_OVER`는 0이며 `CLEAR`는 1~100이다.
+6. `final_gauge`는 공연 종료 시 게이지 정수 값이다. `GAME_OVER`는 0이며 `CLEAR`는 1~100이다.
 7. 예시의 10음표 중 PERFECT 6회, GREAT 2회, GOOD 1회, WRONG 1회라면 점수는 `100,000 × (6 + 1.6 + 0.5) ÷ 10 = 81,000`, 정확도는 81.0%, 등급은 B다. 게이지는 `70 + (6×2) + (2×1) - 8 = 76`이며, 최대 콤보는 연속 성공 구간에 따라 계산한다.
-8. 게임 오버 시 아직 판정되지 않은 음표는 MISS로 추가하지 않는다. 점수에서는 0점인 것과 같다.
+8. 게임 오버 시 아직 판정되지 않은 음표는 MISS로 추가하지 않는다. 점수에서는 0점인 것과 같다. EXTRA 횟수는 서버가 배열에서 집계하고 음표 수에 포함하지 않으며, EXTRA만으로 게임 오버한 기록도 저장한다.
 
 서버는 전달받은 판정 순서로 점수·게이지·콤보를 재계산한다. 원본 키 입력 시각은 전달받지 않으므로 클라이언트가 보고한 개별 판정의 시간적 진위까지 검증하지는 않는다.
 
@@ -390,7 +392,7 @@ API-04의 `record`, API-05의 `items[]`, API-06의 `best`가 같은 구조를 �
 
 | 파라미터 | 적용 API | 기본값 | 허용값 |
 |---|---|---|---|
-| song_id | 05, 06, 07, 11 | 05, 11은 생략 시 전체. 06, 07은 생략 시 `canon` | 서버에 등록된 곡 ID |
+| song_id | 05, 06, 07, 11 | 모두 생략 시 전체 곡 | 곡 ID (일치하지 않으면 빈 목록 또는 null) |
 | difficulty | 05, 06, 07 | 05는 생략 시 전체. 06, 07은 필수 | 공통 난이도 값 3종 |
 | instrument | 05, 06, 07 | 생략 시 전체 | 공통 악기 값 4종. all 또는 빈 문자열은 허용하지 않음 |
 | page | 05, 07 | 1 | 1 이상의 정수 |
@@ -500,7 +502,7 @@ page와 size는 요청한 페이지 번호와 페이지 크기다. total은 필�
 
 `GET /api/leaderboard?difficulty=normal&instrument=violin&page=1&size=20`
 
-전체 악기 조회는 `GET /api/leaderboard?difficulty=normal`처럼 instrument를 생략한다. BestRecords에 곡, 난이도, 악기 필터를 먼저 적용한 뒤 사용자별 최고 기록 한 건을 선택하고, 전체 순위를 매긴 뒤 페이지를 나눈다. `max_combo`, `accuracy`, `played_at`은 최고 점수를 낸 판의 값이다. 게스트도 포함하며 공개 응답에는 토큰과 내부 사용자 ID를 넣지 않는다.
+전체 악기 조회는 `GET /api/leaderboard?difficulty=normal`처럼 instrument를 생략한다. BestRecords에 곡, 난이도, 악기 필터를 먼저 적용한 뒤 사용자별 최고 기록 한 건을 선택하고, 전체 순위를 매긴 뒤 페이지를 나눈다. `max_combo`, `accuracy`, `played_at`은 최고 점수를 낸 판의 값이다. 회원 계정만 집계하며 게스트는 순위와 total에서 제외한다. 인증 없이 조회할 수 있고, 공개 응답에는 토큰과 내부 사용자 ID를 넣지 않는다.
 
 | RankingItem 필드 | 타입 | 내용 |
 |---|---|---|
@@ -508,7 +510,7 @@ page와 size는 요청한 페이지 번호와 페이지 크기다. total은 필�
 | nickname | string | 현재 닉네임 |
 | instrument, difficulty | 각각 string | 기록의 악기와 난이도 |
 | score, max_combo | 각각 integer | 최종 점수와 최대 콤보 |
-| accuracy | number | 판정된 음표 기준 백분율 |
+| accuracy | number | 최고 점수 ÷ 1,000 (0~100%) |
 | played_at | string (UTC) | 기록 저장 시각 |
 
 **Request Body** 없음
@@ -555,7 +557,7 @@ page와 size는 요청한 페이지 번호와 페이지 크기다. total은 필�
 
 `POST /api/auth/signup`
 
-토큰 없이 호출하면 새 회원을 만든다. 게스트 토큰을 함께 보내면 그 게스트를 회원으로 바꾼다. 사용자 ID와 기록이 그대로 남고, 기존 게스트 토큰은 폐기한다.
+토큰 없이 호출하면 새 회원을 만든다. 게스트 토큰을 함께 보내면 그 게스트를 회원으로 바꾼다. 사용자 ID와 기존 기록이 그대로 남고, 기존 게스트 토큰은 폐기한다. 기존 API로 기록을 저장했던 게스트는 전환 후 회원 랭킹 집계 대상이 된다. 새 시작 화면의 게스트 연주는 계정이나 기록을 생성하지 않으므로 가입 이후에도 반영되지 않는다.
 
 | 필드 | 규칙 |
 |---|---|
@@ -676,7 +678,7 @@ page와 size는 요청한 페이지 번호와 페이지 크기다. total은 필�
 }
 ```
 
-길이와 음표 수는 예시 값이다.
+길이와 음표 수는 예시 값이다. 카탈로그 미등록 상태는 `{"items":[]}`를 반환한다. 실제 음표 JSON 및 정확한 카탈로그 등록은 별도 작업이다.
 
 ## 부록 A. 프론트엔드 TypeScript 타입
 
@@ -685,6 +687,7 @@ export type UUID = string;
 export type UtcTime = string;
 export type Instrument = 'flute' | 'violin' | 'piano' | 'marimba';
 export type Judgment = 'PERFECT' | 'GREAT' | 'GOOD' | 'WRONG' | 'MISS';
+export type JudgmentEvent = Judgment | 'EXTRA';
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export type Mode = 'PRACTICE' | 'LIVE';
 export type Result = 'CLEAR' | 'GAME_OVER';
@@ -706,12 +709,11 @@ export type GuestResponse = UserResponse & {
 
 export type SaveRecordBody = {
   play_id: UUID;
-  mode: Mode;
+  mode: "LIVE";
   instrument: Instrument;
   difficulty: Difficulty;
   chart_id: string;
-  extra_hits: number;
-  judgments: Judgment[];
+  judgments: JudgmentEvent[];
 };
 
 export type PlayRecord = {
@@ -799,7 +801,7 @@ export type ErrorResponse = {
 | Users.password_hash | password | 해시만 저장하고 반환하지 않음 |
 | Sessions.token_hash | guest_token, access_token | 발급할 때만 원본 토큰 반환. 해시 값은 비공개 |
 | Charts.song_id | song_id | PlayRecords.chart_id로 조회 |
-| PlayRecords.extra_hits | extra_hits | 요청 값 저장 |
+| PlayRecords.extra_hits | extra_hits | judgments에서 EXTRA를 서버가 집계 |
 | WRONG·MISS·extra_hits·GREAT·GOOD 횟수 | is_max_combo, is_perfect_play | 저장하지 않고 계산 |
 | BestRecords | my_best, API-11 items | 열 이름 그대로 |
 | PlayRecords.id | record_id | 서버가 최초 저장 시 발급 |
@@ -808,9 +810,9 @@ export type ErrorResponse = {
 | remaining_gauge | final_gauge | 종료 시 인내심 0~100 |
 | perfect_count 등 5개 열 | counts | 대문자 판정 키 5개를 0회까지 모두 반환 |
 | judgments | judgments | 요청의 판정 순서 보관. 응답에는 집계값만 포함 |
-| best_snapshot | 기록 저장 응답의 갱신 여부와 이전 점수 4개 | 같은 요청을 재전송해도 최초 결과 유지 |
+| best_snapshot | 기록 저장 응답의 갱신 여부, 이전 점수, my_best | 같은 요청을 재전송해도 최초 결과 유지 |
 | Charts.instrument, Charts.difficulty | instrument, difficulty | PlayRecords.chart_id로 조회. 요청 값이 Charts와 다르면 INVALID_CHART |
 | score | score | 100,000점 만점 값 저장 |
 | accuracy | accuracy | score ÷ 1,000. DECIMAL(6,3) |
 
-그 외 같은 이름의 필드는 그대로 매핑한다. 최고 기록과 랭킹은 곡과 난이도별로 조회한다. 기존 DB를 옮기는 순서는 [ERD](ERD.md)에 있다.
+그 외 같은 이름의 필드는 그대로 매핑한다. 최고 기록과 랭킹은 곡과 난이도별로 조회한다. 기존 DB를 옮기는 순서는 [ERD 구현 문서](ERD_IMPLEMENTATION.md)에 있다. 등급은 점수에서 조회 시 계산하므로 정책 변경 후 기존 점수·정확도·기록은 보존하고 표시 등급만 새 기준으로 계산한다.

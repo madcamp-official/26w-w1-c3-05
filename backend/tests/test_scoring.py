@@ -7,7 +7,8 @@ from app.services.scoring_service import (
     INITIAL_GAUGE,
     ScoringValidationError,
     calculate_score,
-    grade_from_accuracy,
+    grade_from_score,
+    score_from_weight,
 )
 
 
@@ -42,7 +43,7 @@ def test_clear_score_accuracy_gauge_and_counts(chart):
     result = calculate_score(request_for(chart, judgments))
 
     assert result.result == "CLEAR"
-    assert result.score == 810
+    assert result.score == 81_000
     assert result.accuracy == 81.0
     assert result.grade == "B"
     assert result.final_gauge == 76
@@ -114,16 +115,60 @@ def test_gauge_is_capped_at_100(chart):
 
 
 @pytest.mark.parametrize(
-    ("accuracy", "expected"),
+    ("score", "expected"),
     [
-        (95, "S"), (94.99, "A"), (90, "A"), (89.99, "B"),
-        (80, "B"), (79.99, "C"), (70, "C"), (69.99, "D"),
-        (60, "D"), (59.99, "F"), (0, "F"),
+        (100_000, "S"), (95_000, "S"), (94_999, "A"), (90_000, "A"),
+        (89_999, "B"), (80_000, "B"), (79_999, "C"), (70_000, "C"),
+        (69_999, "D"), (60_000, "D"), (59_999, "F"), (0, "F"),
     ],
 )
-def test_grade_boundaries(accuracy, expected):
-    assert grade_from_accuracy(accuracy).value == expected
+def test_grade_boundaries(score, expected):
+    assert grade_from_score(score).value == expected
+
+
+def test_functional_spec_example():
+    """기능명세서 세부 정책 2의 예시: 음표 300개, 96,200점."""
+    weight = 270 * 100 + 22 * 80 + 2 * 50
+    assert score_from_weight(weight, 300) == 96_200
+    assert grade_from_score(96_200).value == "S"
+
+
+def test_score_rounds_half_up_once():
+    assert score_from_weight(100, 3) == 33_333
+    assert score_from_weight(200, 3) == 66_667
+    assert score_from_weight(100, 32) == 3_125
+    assert score_from_weight(100, 64) == 1_563  # 1562.5
 
 
 def test_initial_gauge_policy():
     assert INITIAL_GAUGE == 70
+
+
+@pytest.mark.parametrize("difficulty", list(Difficulty))
+def test_gauge_is_same_for_all_difficulties(chart, difficulty):
+    chart.difficulty = difficulty
+    events = [Judgment.PERFECT, Judgment.GREAT, Judgment.WRONG, "EXTRA", Judgment.MISS] + [Judgment.GOOD] * 6
+    result = calculate_score(request_for(chart, events))
+    assert result.result == "CLEAR"
+    assert result.final_gauge == 53
+    assert result.extra_hits == 1
+    assert result.judged_count == 10
+
+
+def test_ordered_extra_events_match_frontend_record(chart):
+    chart.total_notes = 3
+    events = [Judgment.PERFECT, "EXTRA", Judgment.MISS, "EXTRA", Judgment.PERFECT]
+    result = calculate_score(request_for(chart, events))
+    assert (result.result, result.score, result.final_gauge, result.max_combo, result.extra_hits) == (
+        "CLEAR", 66_667, 60, 1, 2,
+    )
+    with pytest.raises(ScoringValidationError, match="last note"):
+        calculate_score(request_for(chart, events + ["EXTRA"]))
+
+
+def test_extra_events_stop_at_game_over(chart):
+    events = [Judgment.PERFECT] + ["EXTRA"] * 36
+    result = calculate_score(request_for(chart, events))
+    assert result.result == "GAME_OVER" and result.extra_hits == 36
+    with pytest.raises(ScoringValidationError, match="GAME_OVER"):
+        calculate_score(request_for(chart, events + ["EXTRA"]))

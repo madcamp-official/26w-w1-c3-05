@@ -67,6 +67,58 @@
 .result-score {
   font: 700 clamp(26px, 4vh, 34px) / 1.1 var(--display);
 }
+/* MAX COMBO·PERFECT PLAY: 악보 한 줄이 들어갈 만큼 위아래를 줄인다 */
+.result-page.feat .result-medal {
+  width: clamp(54px, 8vh, 64px);
+  margin-block: 6px;
+}
+.result-page.feat .result-medal span {
+  font-size: clamp(40px, 6vh, 46px);
+}
+.result-page.feat .result-score {
+  font-size: 26px;
+}
+.result-page.feat .result-counts {
+  margin-top: 0;
+  font-size: 14px;
+}
+.result-page.feat .result-actions {
+  margin-top: 6px;
+}
+.result-phrase {
+  flex: none;
+  width: min(330px, 100%);
+  margin-top: 4px;
+  fill: var(--ink);
+}
+.result-phrase[data-feat="perfect"] {
+  fill: #a87a12;
+}
+.result-phrase text {
+  font: italic 700 17px var(--display);
+  letter-spacing: 3px;
+}
+.result-phrase .staff {
+  stroke: #8b8266;
+  stroke-width: 0.8;
+}
+.result-phrase .bar {
+  stroke: var(--ink);
+  stroke-width: 1.4;
+}
+.result-phrase .stem {
+  stroke: currentColor;
+  stroke-width: 1.2;
+}
+.result-phrase .slur {
+  stroke: currentColor;
+}
+.result-phrase {
+  color: var(--ink);
+}
+.result-phrase[data-feat="perfect"] {
+  color: #a87a12;
+}
 .result-meta {
   font-size: 12px;
 }

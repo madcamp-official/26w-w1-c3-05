@@ -1,6 +1,6 @@
 # MADchestra ERD
 
-**v2.0** · 2027/01/02 · 회원가입, 곡·악보 테이블, 곡·악기·난이도별 최고 기록 반영
+**v2.1** · 2027/01/02 · 회원가입, 곡·악보 테이블, 곡·악기·난이도별 최고 기록 반영
 
 사용자는 게스트 또는 회원이다. 한 사용자는 로그인 세션, 실전 공연 기록, 최고 기록을 각각 0개 이상 가진다.
 
@@ -75,7 +75,7 @@ erDiagram
         VARCHAR song_id FK
         VARCHAR instrument
         VARCHAR difficulty
-        UUID best_record_id FK
+        UUID best_record_id FK,UK
         INT best_score
         INT best_combo
         BOOLEAN is_max_combo
@@ -88,6 +88,7 @@ erDiagram
 
 - `UNIQUE (user_id, play_id)`: 같은 공연이 두 번 저장되지 않는다.
 - `UNIQUE (user_id, song_id, instrument, difficulty)`: 조합마다 최고 기록은 한 줄이다.
+- `UNIQUE (best_record_id)`: 하나의 플레이 기록이 둘 이상의 최고 점수 기록을 참조하지 않는다.
 
 ## 2. Users · 사용자
 
@@ -132,12 +133,12 @@ erDiagram
 | – | `good_count` | `INT` | GOOD 횟수 |
 | – | `wrong_count` | `INT` | WRONG 횟수 |
 | – | `miss_count` | `INT` | MISS 횟수 |
-| – | `extra_hits` | `INT` | 칠 음표가 없을 때 누른 횟수 |
+| – | `extra_hits` | `INT` | judgments의 EXTRA 이벤트를 서버가 집계한 횟수 |
 | – | `remaining_gauge` | `INT` | 최종 인내심 |
 | – | `is_cleared` | `BOOLEAN` | 클리어 여부 |
 | – | `progress` | `FLOAT` | 곡 진행률 (%) |
 | – | `played_at` | `DATETIME` | 최초 저장 시각 |
-| – | `judgments` | `JSON` | 순서대로 기록한 판정 |
+| – | `judgments` | `JSON` | EXTRA 포함 발생 순서대로 기록한 판정 |
 | – | `best_snapshot` | `JSON` | 저장 당시 최고 기록 비교 |
 
 ## 5. BestRecords · 곡·악기·난이도별 최고 기록
@@ -149,14 +150,14 @@ erDiagram
 | FK | `song_id` | `VARCHAR` | 곡 ID (`Songs.id`) |
 | – | `instrument` | `VARCHAR` | 악기 |
 | – | `difficulty` | `VARCHAR` | 난이도 |
-| FK | `best_record_id` | `UUID` | 최고 점수를 낸 `PlayRecords.id` |
+| FK/UQ | `best_record_id` | `UUID` | 최고 점수를 낸 `PlayRecords.id` |
 | – | `best_score` | `INT` | 최고 점수 |
 | – | `best_combo` | `INT` | 역대 최대 콤보 |
 | – | `is_max_combo` | `BOOLEAN` | MAX COMBO 달성 여부 |
 | – | `is_perfect_play` | `BOOLEAN` | PERFECT PLAY 달성 여부 |
 | – | `updated_at` | `DATETIME` | 마지막 갱신 시각 |
 
-곡은 하나로 두고 악기로 나눈다. 캐논을 바이올린과 팀파니로 연주하면 `song_id`는 같고 `instrument`가 다른 두 줄이 생긴다.
+곡은 하나로 두고 악기로 나눈다. 캐논을 바이올린과 피아노로 연주하면 `song_id`는 같고 `instrument`가 다른 두 줄이 생긴다.
 
 `BestRecords`는 `chart_id` 대신 곡·악기·난이도를 키로 쓴다. 악보를 고쳐 새 버전을 올려도 최고 기록이 이어진다.
 
@@ -176,7 +177,7 @@ erDiagram
 | 중복 저장 | 같은 사용자가 동일한 공연 ID와 내용으로 다시 요청하면 최초 결과를 반환한다. 내용이 다르면 409 오류를 반환한다. |
 | 점수 | 기능명세서 기준 100,000점 만점이다. 정확도(%)는 점수를 1,000으로 나눈 값이다. |
 | 개인 기록 | 실전 클리어와 게임 오버를 모두 저장한다. |
-| 공개 랭킹 | `BestRecords`에서 조회한다. 게스트와 회원을 함께 표시한다. |
+| 공개 랭킹 | `BestRecords`에서 조회한다. 현재 계정 유형이 MEMBER인 사용자만 표시한다. 비회원도 조회 가능하다. |
 | 게스트 → 회원 | 게스트가 가입하면 같은 `Users` 행을 `MEMBER`로 바꾼다. 기록은 그대로 남는다. |
 
 ## 7. Songs · 곡
@@ -214,7 +215,7 @@ erDiagram
    겹치는 닉네임은 먼저 등록한 사용자만 그대로 두고 나머지는 뒤에 숫자를 붙인 다음 고유 제약을 건다.
 2. `Sessions`를 만들고 `Users.token_hash`를 옮긴 뒤 열을 지운다. 기존 게스트 토큰은 계속 쓸 수 있다.
 3. `Songs`와 `Charts`를 만들고, 기존 기록의 모든 `chart_id`를 `Charts`에 넣는다. `PlayRecords.chart_id`에 FK를 걸고 `instrument`, `difficulty` 열과 두 랭킹 인덱스를 지운다. `extra_hits`(기존 행은 0)를 추가한다.
-4. 기존 점수(판정 점수 합계)를 100,000점 만점으로 다시 계산한다. `score = 100,000 × 기존 score ÷ (전체 음표 수 × 100)`이며 전체 음표 수는 `Charts.total_notes`에서 읽는다. `accuracy`와 점수 제약(`ck_score`)도 바꾼다.
+4. 이미 0003에서 확정한 100,000점 만점 점수와 정확도를 보존한다. 0004는 기존 악보의 정확한 메타데이터, 음표 수 및 점수가 일치하지 않으면 마이그레이션을 중단한다.
 5. `BestRecords`를 만들고 기존 클리어 기록으로 채운다.
 
-기존 행의 `extra_hits`는 알 수 없으므로 0으로 둔다. 개발 중인 테스트 데이터라면 옮기지 않고 비워도 된다.
+기존 행의 `extra_hits`는 알 수 없으므로 0으로 두되 미확인 상태로 표시하고 과거 메달을 소급 부여하지 않는다. 기존 데이터를 자동 삭제하지 않는다. 0004 및 배포 전제 조건은 [구현 문서](ERD_IMPLEMENTATION.md)를 따른다.

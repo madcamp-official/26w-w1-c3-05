@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.core.constants import Difficulty, Instrument, Judgment, Mode
+from app.core.constants import Difficulty, Instrument, Judgment, JudgmentEvent, Mode
 
 
 class LivePlay(BaseModel):
@@ -15,7 +15,7 @@ class LivePlay(BaseModel):
     instrument: Instrument
     difficulty: Difficulty
     chart_id: str = Field(min_length=1, max_length=100)
-    judgments: list[Judgment] = Field(min_length=1)
+    judgments: list[JudgmentEvent] = Field(min_length=1, max_length=50000)
 
     @field_validator("chart_id")
     @classmethod
