@@ -6,6 +6,7 @@ import { INSTRUMENTS, type Instrument } from "./instruments";
 import { type Difficulty, type Feat, type Judgment, type JudgmentEvent, RULES, START_GAUGE } from "./judgment/rules";
 import type { Live } from "./scene/Ensemble";
 import { type Fingering, fingeringOf } from "./scene/rig/bowing";
+import { FIN_LEAD } from "./curtain";
 import { COUNT_IN, countIn } from "./score/backing";
 import { BAR_COUNT, BEAT, CHART_LENGTH } from "./score/canonInC";
 import { FREE_DURATION, keyNoteOf } from "./score/keys";
@@ -57,6 +58,8 @@ export function usePerformance({ instrument, synth, live, setGauge, practice = f
   const [board, setBoard] = useState<Board>(EMPTY);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [progress, setProgress] = useState(0);
+  /** 마지막 음까지 판정이 끝나고 곡이 거의 다 끝났는지. fin.을 띄운다 */
+  const [finale, setFinale] = useState(false);
   /** 테스트용 시작 마디. 1이면 곡 처음 */
   const [fromBar, setFromBar] = useState(1);
   const from = (fromBar - 1) * 4 * BEAT;
@@ -93,6 +96,7 @@ export function usePerformance({ instrument, synth, live, setGauge, practice = f
     first.current = 0;
     setBoard(EMPTY);
     setProgress(0);
+    setFinale(false);
     live.current.gauge = START_GAUGE;
     live.current.manual = null;
     live.current.blow = null;
@@ -191,6 +195,7 @@ export function usePerformance({ instrument, synth, live, setGauge, practice = f
       if (j.over) over();
       else {
         if (missed) void synth.squeak();
+        if (j.done && t >= CHART_LENGTH - FIN_LEAD) setFinale(true);
         if (j.done && t >= CHART_LENGTH) change("clear");
       }
     };
@@ -269,5 +274,5 @@ export function usePerformance({ instrument, synth, live, setGauge, practice = f
     return result === "WRONG" || result === "MISS" ? "fail" : "hit";
   }, [chart, from]);
 
-  return { status, official, failed, chart, level, setLevel, fromBar, setFromBar, barCount: BAR_COUNT, from, endless, setEndless, board, countdown, progress, start, listen, stop, pause, resume, press, markOf };
+  return { status, official, failed, chart, level, setLevel, fromBar, setFromBar, barCount: BAR_COUNT, from, endless, setEndless, board, countdown, progress, finale, start, listen, stop, pause, resume, press, markOf };
 }

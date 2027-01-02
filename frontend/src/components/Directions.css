@@ -1,0 +1,63 @@
+/* 레인 판 머리말 왼쪽, 곡 제목 맞은편. 노트가 지나는 자리 밖이다 */
+.directions {
+  margin-right: auto;
+  display: grid;
+  justify-items: start;
+  color: var(--cream);
+  white-space: nowrap;
+}
+.directions p {
+  margin: 0;
+}
+.directions .tempo {
+  font-size: 16px;
+}
+.directions .tempo b {
+  margin-right: 4px;
+  font: italic 700 26px var(--display);
+}
+.directions .expression,
+.directions .hairpin {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+}
+.directions .dynamic {
+  min-width: 50px;
+  font: 44px/1 "Bravura", serif;
+  color: #f5dc93;
+}
+.directions .dynamic,
+.directions .expression > span {
+  animation: direction-in 0.8s ease-out;
+}
+.directions i {
+  font: italic 700 23px var(--display);
+}
+.directions svg {
+  width: 64px;
+  height: 17px;
+  fill: none;
+  stroke-width: 2;
+}
+.directions svg path {
+  vector-effect: non-scaling-stroke;
+}
+.directions .rest {
+  stroke: rgb(241 226 184 / 0.4);
+}
+.directions .done {
+  stroke: #f5dc93;
+}
+@keyframes direction-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .directions .dynamic,
+  .directions .expression > span {
+    animation: none;
+  }
+}
