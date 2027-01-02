@@ -146,12 +146,12 @@ describe("MAX COMBO와 PERFECT PLAY", () => {
 
   it("모두 PERFECT면 둘 다 된다", () => {
     const j = play();
-    expect([j.isMaxCombo, j.isPerfectPlay]).toEqual([true, true]);
+    expect([j.isMaxCombo, j.isPerfectPlay, j.feat]).toEqual([true, true, "perfect"]);
   });
 
   it("GREAT나 GOOD이 섞이면 MAX COMBO만 된다", () => {
     const j = play({ 3: 0.1 });
-    expect([j.isMaxCombo, j.isPerfectPlay]).toEqual([true, false]);
+    expect([j.isMaxCombo, j.isPerfectPlay, j.feat]).toEqual([true, false, "max"]);
   });
 
   it("WRONG이나 MISS가 하나라도 있으면 둘 다 안 된다", () => {

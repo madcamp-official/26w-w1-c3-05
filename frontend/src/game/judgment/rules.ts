@@ -24,6 +24,13 @@ export const RULES: Record<Difficulty, Rules> = {
   },
 };
 
+/** 완주한 판에만 붙는 기록. max는 MAX COMBO, perfect는 PERFECT PLAY */
+export type Feat = "max" | "perfect";
+export const FEATS: Record<Feat, { name: string; line: string }> = {
+  max: { name: "MAX COMBO", line: "모든 음을 끊김 없이 이었습니다" },
+  perfect: { name: "PERFECT PLAY", line: "모든 음이 정확했습니다" },
+};
+
 export const START_GAUGE = 70;
 export const WEIGHT: Record<Judgment, number> = { PERFECT: 1, GREAT: 0.8, GOOD: 0.5, WRONG: 0, MISS: 0 };
 
