@@ -5,6 +5,7 @@ import { damp, handBasis, setWorldQuat, shareTwist, smoothstep, solveTwoBone, wo
 import { BOW_MAX, BOW_MIN, type BowStroke, type Fingering, fingeringOf, planBowing, strokeAt } from "./bowing";
 import { moodOf } from "./gaze";
 import type { Look } from "./appearance";
+import { type Bow, holdIn, takeBow } from "./takeBow";
 import { FINGERS, MusicianRig } from "./MusicianRig";
 import { GazeControl, type ManualNote, type PlayerInput, swayBody } from "./posture";
 
@@ -70,11 +71,11 @@ export class ViolinPlayer {
     const manual = this.self ? soundingNote(input) : null;
     const note: Fingering | null = stroke ? fingeringOf(stroke.note.pitch) : (manual?.fingering ?? null);
     // 내 왼손은 음이 끝나도 다음 음을 칠 때까지 짚은 모양을 유지한다
-    const fingered = note ?? (this.self && mood !== "over" ? (input.manual?.fingering ?? null) : null);
+    const fingered = note ?? (this.self && mood !== "over" && !input.rest ? (input.manual?.fingering ?? null) : null);
     // 내 활은 소리를 내지 않을 때 줄에서 살짝 들어 둔다
     this.lift = damp(this.lift, this.self && !manual ? 1 : 0, manual ? 60 : 10, dt);
 
-    this.play = damp(this.play, mood === "over" ? 0 : 1, 2.2, dt);
+    this.play = damp(this.play, mood === "over" || input.rest ? 0 : 1, 2.2, dt);
     this.energy = damp(this.energy, mood === "immersed" ? 1 : mood === "calm" ? 0.55 : 0.3, 1.5, dt);
 
     this.object.updateWorldMatrix(true, false);
@@ -90,6 +91,15 @@ export class ViolinPlayer {
     this.poseLeftHand(frame, input, stroke, manual);
     this.poseRightHand(frame);
     if (!this.self) this.gaze.poseHead(this.rig, input.watcher);
+  }
+
+  /** 일어서서 인사한다. update 바로 뒤에 부른다. 바이올린은 왼손에, 활은 오른손에 든다 */
+  takeBow(bow: Bow, watcher: Vector3) {
+    takeBow(this.rig, this.object, bow, watcher, this.gaze, [this.violin, this.bow], () => {
+      // 몸통의 줄베개 가까운 곳을 잡아 스크롤이 위로 가게 든다
+      holdIn(this.rig, this.object, this.violin, "L", new Vector3(0, 0, 1), new Vector3(0.08, 1, 0.12), (VIOLIN.nut - 0.06) * INSTRUMENT_SCALE);
+      holdIn(this.rig, this.object, this.bow, "R", new Vector3(0, 0, 1), new Vector3(-0.05, -1, 0.25), 0.03);
+    });
   }
 
   /** 1인칭일 때는 팔과 손, 악기만 보인다. */

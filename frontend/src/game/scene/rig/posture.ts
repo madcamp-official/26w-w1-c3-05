@@ -18,6 +18,8 @@ export type PlayerInput = {
   glanceUntil: number;
   /** 사용자가 키로 낸 음. 내 악기만 쓴다 */
   manual: ManualNote | null;
+  /** 연주가 끝나 악기를 내려놓았는지. 내 악기만 쓴다 */
+  rest?: boolean;
 };
 
 /** 키를 한 번 친 음. at은 누른 순간(clock 기준), duration은 악보가 정하는 길이다. 키를 떼는 시점은 쓰지 않는다 */
@@ -53,6 +55,11 @@ export class GazeControl {
     const yaw = Math.atan2(to.x, to.z);
     const lack = MathUtils.clamp(Math.abs(yaw) - NECK_LIMIT + deg(10), 0, TORSO_LIMIT);
     this.torsoYaw = Math.sign(yaw) * lack * smoothstep(this.stare);
+  }
+
+  /** 시선을 바로 정한다. 0은 평소 방향, 1은 대상을 똑바로 */
+  lock(amount: number) {
+    this.stare = amount;
   }
 
   poseHead(rig: MusicianRig, watcher: Vector3) {
