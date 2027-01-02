@@ -32,6 +32,16 @@ export class Judge {
     return this.judgments.length === this.notes.length;
   }
 
+  /** 끝까지 마쳤고 WRONG, MISS, 박자 밖 입력이 하나도 없다. API 명세의 is_max_combo */
+  get isMaxCombo() {
+    return this.done && !this.over && this.counts.WRONG + this.counts.MISS + this.extraHits === 0;
+  }
+
+  /** MAX COMBO이면서 모든 음표가 PERFECT. API 명세의 is_perfect_play */
+  get isPerfectPlay() {
+    return this.isMaxCombo && this.counts.PERFECT === this.notes.length;
+  }
+
   /** 100,000점 만점. 마지막에 한 번만 반올림한다 */
   get score() {
     const sum = (Object.keys(WEIGHT) as Judgment[]).reduce((s, j) => s + this.counts[j] * WEIGHT[j], 0);
