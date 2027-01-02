@@ -1,11 +1,12 @@
 # MADchestra API 명세서
 
-**현재 버전: v2.1** · 2027/01/02 · 작성자 나연우, 신채훈
+**현재 버전: v2.2** · 2027/01/02 · 작성자 나연우, 신채훈
 
 ## 변경 이력
 
 | 버전 | 수정일 | 작성자 | 변경 내용 |
 |---|---|---|---|
+| v2.2 | 2027/01/02 | 개발팀 | 악기에 `timpani`, `percussion` 추가, 캐논 악보 12개 등록, 회원 실전 결과 저장을 프론트와 연동 |
 | v2.1 | 2027/01/02 | 개발팀 | #32 검토안과 #37 구현을 통합. S~F 등급, 난이도 공통 인내심, 순서 있는 EXTRA 이벤트, 모든 곡 기본 조회 확정 |
 | v2.0 | 2027/01/02 | 신채훈 | 회원가입·로그인 추가, 곡·악보 테이블과 곡 목록 조회 추가, 닉네임 중복 금지, 점수를 기능명세서 기준 100,000점으로 변경, 곡(`song_id`)·악기·난이도별 최고 기록과 MAX COMBO·PERFECT PLAY 추가, `extra_hits` 다시 추가 |
 | v1.3 | 2027/01/01 | 나연우 | 기능명세서 기준으로 판정·점수·게이지·콤보·등급 규칙 통일, EXTRA 제거, 난이도별 게이지 정책 제거, Enum 및 기록 필드 수정 |
@@ -15,7 +16,7 @@
 
 ## 개요
 
-실전 공연 기록과 랭킹을 다룬다. 시작 화면의 게스트는 계정 없이 플레이하고 공개 랭킹을 조회할 수 있지만 기록을 저장하지 않는다. 공개 랭킹은 회원 계정만 대상이다. 회원은 로그인해 어느 기기에서든 자기 최고 기록을 조회할 수 있다. 기획 곡은 `canon`이다. 실제 카탈로그에 곡과 악보를 등록한 뒤 기록 저장이 가능하다. 회원가입·로그인·닉네임 변경은 프론트와 연동되었으며, 카탈로그 등록 및 실전 결과 저장 연동은 후속 작업이다.
+실전 공연 기록과 랭킹을 다룬다. 시작 화면의 게스트는 계정 없이 플레이하고 공개 랭킹을 조회할 수 있지만 기록을 저장하지 않는다. 공개 랭킹은 회원 계정만 대상이다. 회원은 로그인해 어느 기기에서든 자기 최고 기록을 조회할 수 있다. 기획 곡은 `canon`이다. 바이올린·플루트·팀파니·큰북심벌즈의 난이도별 악보를 `backend/app/data/catalog.json`으로 등록한다. 회원이 실전 공연을 마치면 프론트가 API-04로 결과를 저장한다.
 
 | ID | Method | 경로 | 용도 | 인증 | 성공 |
 |---|---|---|---|---|---|
@@ -69,7 +70,7 @@
 
 - JSON 필드명은 snake_case를 사용한다. 본문이 있으면 `Content-Type: application/json`을 보낸다. GET에는 본문을 보내지 않는다. 성공 시 아래 객체를 그대로 반환한다.
 - 인증은 API-01의 `guest_token` 또는 API-08·09의 `access_token`을 `Authorization: Bearer <token>`으로 전달한다. 서버가 토큰으로 사용자를 결정한다. 사용자 ID를 요청 본문으로 받지 않는다. 브라우저는 재접속을 위해 토큰을 보관한다. 게스트 토큰은 서버 폐기 전까지, 회원 토큰은 발급 후 30일 동안 유효하다. 게스트와 회원이 쓸 수 있는 API는 같다.
-- ID는 문자열이며 사용자·공연·기록 ID는 UUID, 시각은 서버가 기록하는 UTC ISO 8601 형식이다. 악기는 `flute`, `violin`, `piano`, `marimba`, 난이도는 `easy`, `normal`, `hard`, 모드는 `PRACTICE`, `LIVE`만 허용한다. API-04는 `LIVE`만 저장한다.
+- ID는 문자열이며 사용자·공연·기록 ID는 UUID, 시각은 서버가 기록하는 UTC ISO 8601 형식이다. 악기는 `flute`, `violin`, `piano`, `marimba`, `timpani`, `percussion`, 난이도는 `easy`, `normal`, `hard`, 모드는 `PRACTICE`, `LIVE`만 허용한다. API-04는 `LIVE`만 저장한다.
 - 정의되지 않은 본문 필드, 필수값 누락, 잘못된 타입은 422로 응답한다. 숫자 필드에 문자열이나 불리언을 허용하지 않는다.
 - 닉네임은 앞뒤 공백 제거 및 NFC 정규화 후 한글 완성형, 영문, 숫자, 밑줄로 구성한 2~12자다. 게스트와 회원을 통틀어 중복할 수 없고, 영문 대소문자만 다른 것도 중복으로 본다. 동일인 판단은 user_id로 한다.
 
@@ -92,7 +93,7 @@
 
 | Enum | 허용 값 | 설명 |
 |---|---|---|
-| `Instrument` | `flute`, `violin`, `piano`, `marimba` | 악기 |
+| `Instrument` | `flute`, `violin`, `piano`, `marimba`, `timpani`, `percussion` | 악기 |
 | `Difficulty` | `easy`, `normal`, `hard` | 악보 난이도 |
 | `Mode` | `PRACTICE`, `LIVE` | 게임 모드. API-04는 LIVE만 허용 |
 | `Judgment` | `PERFECT`, `GREAT`, `GOOD`, `WRONG`, `MISS` | 음표 판정 |
@@ -329,7 +330,7 @@ API-04의 `record`, API-05의 `items[]`, API-06의 `best`가 같은 구조를 �
 |---|---|---|
 | record_id | string (UUID) | 서버에서 부여한 저장 기록 ID |
 | play_id | string (UUID) | 클라이언트가 공연 시작 시 생성한 ID |
-| instrument | string | flute, violin, piano, marimba |
+| instrument | string | flute, violin, piano, marimba, timpani, percussion |
 | difficulty | string | easy, normal, hard |
 | song_id | string | 곡 ID. 예: canon |
 | chart_id | string | 검증에 사용한 악보 버전 |
@@ -394,7 +395,7 @@ API-04의 `record`, API-05의 `items[]`, API-06의 `best`가 같은 구조를 �
 |---|---|---|---|
 | song_id | 05, 06, 07, 11 | 모두 생략 시 전체 곡 | 곡 ID (일치하지 않으면 빈 목록 또는 null) |
 | difficulty | 05, 06, 07 | 05는 생략 시 전체. 06, 07은 필수 | 공통 난이도 값 3종 |
-| instrument | 05, 06, 07 | 생략 시 전체 | 공통 악기 값 4종. all 또는 빈 문자열은 허용하지 않음 |
+| instrument | 05, 06, 07 | 생략 시 전체 | 공통 악기 값 6종. all 또는 빈 문자열은 허용하지 않음 |
 | page | 05, 07 | 1 | 1 이상의 정수 |
 | size | 05, 07 | 20 | 1~100의 정수 |
 
@@ -678,14 +679,14 @@ page와 size는 요청한 페이지 번호와 페이지 크기다. total은 필�
 }
 ```
 
-길이와 음표 수는 예시 값이다. 카탈로그 미등록 상태는 `{"items":[]}`를 반환한다. 실제 음표 JSON 및 정확한 카탈로그 등록은 별도 작업이다.
+길이와 음표 수는 예시 값이다. 카탈로그 미등록 상태는 `{"items":[]}`를 반환한다. 음표는 아직 게임 코드 안에 있어 `file_path`의 JSON 파일은 만들지 않았다.
 
 ## 부록 A. 프론트엔드 TypeScript 타입
 
 ```ts
 export type UUID = string;
 export type UtcTime = string;
-export type Instrument = 'flute' | 'violin' | 'piano' | 'marimba';
+export type Instrument = 'flute' | 'violin' | 'piano' | 'marimba' | 'timpani' | 'percussion';
 export type Judgment = 'PERFECT' | 'GREAT' | 'GOOD' | 'WRONG' | 'MISS';
 export type JudgmentEvent = Judgment | 'EXTRA';
 export type Difficulty = 'easy' | 'normal' | 'hard';

@@ -213,3 +213,49 @@ def test_upgrade_0004_preserves_legacy_and_fails_closed(database, monkeypatch, t
         assert conn.exec_driver_sql("PRAGMA foreign_key_check").all() == []
     with pytest.raises(ValueError, match="would lose"):
         command.downgrade(config, "0003")
+
+
+def test_register_shipped_catalog_and_save_new_instrument(database):
+    from app.services.catalog import load_manifest, register_manifest
+
+    engine, _ = database
+    manifest = load_manifest(BACKEND_ROOT / "app/data/catalog.json")
+    with Session(engine) as session:
+        register_manifest(session, manifest)
+        register_manifest(session, manifest)  # every container start repeats this
+        session.commit()
+        assert {c.instrument for c in session.scalars(select(Chart))} == {"violin", "flute", "timpani", "percussion"}
+
+
+def test_0005_keeps_existing_records(database):
+    from app.models import BestRecord
+
+    engine, config = database
+    command.downgrade(config, "0004")
+    with Session(engine) as session:
+        session.add(Song(id="test", title="Test", composer="Test", bpm=120, duration_ms=10000))
+        session.flush()
+        session.add(Chart(id="test-normal-v1", song_id="test", instrument="violin", difficulty="normal",
+                          version=1, total_notes=10, file_path="scores/test.json"))
+        user = add_user(session)
+        record = make_record(user.id)
+        session.add(record)
+        session.flush()
+        session.add(BestRecord(user_id=user.id, song_id="test", instrument="violin", difficulty="normal",
+                               best_record_id=record.id, best_score=record.score, best_combo=7,
+                               is_max_combo=False, is_perfect_play=False))
+        session.commit()
+
+    def dump():
+        with engine.connect() as conn:
+            rows = {t: conn.exec_driver_sql(f"SELECT * FROM {t}").all()
+                    for t in ("users", "charts", "play_records", "best_records")}
+            return rows, {i["name"] for t in ("charts", "play_records", "best_records")
+                          for i in inspect(conn).get_indexes(t)}
+
+    before = dump()
+    command.upgrade(config, "head")
+    command.check(config)
+    assert dump() == before
+    command.downgrade(config, "0004")
+    assert dump() == before

@@ -13,7 +13,7 @@ class BestRecord(Base):
     __tablename__ = "best_records"
     __table_args__ = (
         UniqueConstraint("user_id", "song_id", "instrument", "difficulty", name="uq_best_group"),
-        CheckConstraint("instrument IN ('flute','violin','piano','marimba')", name="ck_best_instrument"),
+        CheckConstraint("instrument IN ('flute','violin','piano','marimba','timpani','percussion')", name="ck_best_instrument"),
         CheckConstraint("difficulty IN ('easy','normal','hard')", name="ck_best_difficulty"),
         CheckConstraint("best_score BETWEEN 0 AND 100000 AND best_combo >= 0", name="ck_best_values"),
         CheckConstraint("is_perfect_play = 0 OR is_max_combo = 1", name="ck_best_achievement"),

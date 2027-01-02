@@ -65,6 +65,8 @@ export function usePerformance({ instrument, synth, live, setGauge, practice = f
   /** 이번 연주에서 판정하는 첫 음표. 그 앞의 음표는 건너뛴다 */
   const first = useRef(0);
   const judge = useRef<Judge | null>(null);
+  /** 곡 처음부터, 인내심이 바닥날 수 있는 실전 규칙으로 치는 판인지. 아니면 기록으로 저장하지 않는다 */
+  const [official, setOfficial] = useState(false);
   const state = useRef(status);
   const lastId = useRef(0);
 
@@ -109,6 +111,7 @@ export function usePerformance({ instrument, synth, live, setGauge, practice = f
   // 연주 중에 켜고 꺼도 바로 적용한다
   useEffect(() => {
     if (judge.current) judge.current.floor = endless ? 1 : 0;
+    if (endless) setOfficial(false);
   }, [endless]);
 
   // 악기를 바꾸면 듣던 것을 멈추고 처음 상태로 돌아간다
@@ -139,6 +142,7 @@ export function usePerformance({ instrument, synth, live, setGauge, practice = f
     first.current = chart.findIndex((n) => n.measure >= fromBar);
     judge.current = new Judge(chart.slice(first.current), RULES[level]);
     judge.current.floor = endless ? 1 : 0;
+    setOfficial(fromBar === 1 && !endless);
     setFailed(false);
     change("playing");
     synth.accompany(countIn, COUNT_IN * BEAT + 0.15, from, autoNotesOf(level)).catch(unplayable);
@@ -265,5 +269,5 @@ export function usePerformance({ instrument, synth, live, setGauge, practice = f
     return result === "WRONG" || result === "MISS" ? "fail" : "hit";
   }, [chart, from]);
 
-  return { status, failed, chart, level, setLevel, fromBar, setFromBar, barCount: BAR_COUNT, from, endless, setEndless, board, countdown, progress, start, listen, stop, pause, resume, press, markOf };
+  return { status, official, failed, chart, level, setLevel, fromBar, setFromBar, barCount: BAR_COUNT, from, endless, setEndless, board, countdown, progress, start, listen, stop, pause, resume, press, markOf };
 }

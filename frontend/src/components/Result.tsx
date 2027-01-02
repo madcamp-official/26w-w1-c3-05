@@ -1,5 +1,6 @@
 import { FEATS, type Feat, gradeOf } from "../game/judgment/rules";
 import type { Board } from "../game/usePerformance";
+import type { SaveState } from "../game/useSaveResult";
 import "./Result.css";
 
 const ROWS = [
@@ -44,10 +45,29 @@ function Phrase({ feat }: { feat: Feat }) {
   );
 }
 
+function SaveNote({ save }: { save: SaveState }) {
+  if (save.step === "saving") return <p className="result-save" role="status">기록을 저장하는 중…</p>;
+  if (save.step === "failed") {
+    return (
+      <p className="result-save failed" role="alert">
+        기록을 저장하지 못했어요. {save.message} {save.retry && <button onClick={save.retry}>다시 저장</button>}
+      </p>
+    );
+  }
+  const { record, is_new_instrument_best } = save.saved;
+  return (
+    <p className="result-save" role="status">
+      {record.result === "GAME_OVER" ? "기록을 저장했어요. 랭킹에는 끝까지 마친 연주만 올라가요." : is_new_instrument_best ? "최고 기록! 랭킹에 올렸어요." : "기록을 저장했어요. 랭킹에는 내 최고 기록이 남아 있어요."}
+    </p>
+  );
+}
+
 type Props = {
   board: Board;
   /** 인내심이 바닥나서 끝났는지 */
   over: boolean;
+  /** 회원 기록의 저장 상태. 저장하지 않는 판이면 없다 */
+  save?: SaveState | null;
   onRetry: () => void;
   onClose: () => void;
   /** 게스트가 곡을 마쳤을 때만 있다. 랭킹 등록 안내를 연다 */
@@ -55,7 +75,7 @@ type Props = {
 };
 
 /** 곡이 끝난 뒤의 결과. 연주회 프로그램북의 속지처럼, 레인(악보) 판 안에만 띄운다. */
-export function Result({ board, over, onRetry, onClose, onRank }: Props) {
+export function Result({ board, over, save, onRetry, onClose, onRank }: Props) {
   const grade = gradeOf(board.score);
   return (
     <section className="result-screen" role="dialog" aria-label="연주 결과">
@@ -85,6 +105,7 @@ export function Result({ board, over, onRetry, onClose, onRank }: Props) {
             </tr>
           </tbody>
         </table>
+        {save && <SaveNote save={save} />}
         <div className="result-actions">
           <button className="primary" onClick={onRetry}>
             다시 연주 (Space)

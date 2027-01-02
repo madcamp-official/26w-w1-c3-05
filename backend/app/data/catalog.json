@@ -1,0 +1,19 @@
+{
+  "songs": [
+    {"id":"canon","title":"Canon in D","composer":"Johann Pachelbel","bpm":66,"duration_ms":120000}
+  ],
+  "charts": [
+    {"id":"canon-violin-easy-v1","song_id":"canon","instrument":"violin","difficulty":"easy","version":1,"total_notes":129,"file_path":"scores/canon/violin-easy-v1.json"},
+    {"id":"canon-violin-normal-v1","song_id":"canon","instrument":"violin","difficulty":"normal","version":1,"total_notes":161,"file_path":"scores/canon/violin-normal-v1.json"},
+    {"id":"canon-violin-hard-v1","song_id":"canon","instrument":"violin","difficulty":"hard","version":1,"total_notes":209,"file_path":"scores/canon/violin-hard-v1.json"},
+    {"id":"canon-flute-easy-v1","song_id":"canon","instrument":"flute","difficulty":"easy","version":1,"total_notes":85,"file_path":"scores/canon/flute-easy-v1.json"},
+    {"id":"canon-flute-normal-v1","song_id":"canon","instrument":"flute","difficulty":"normal","version":1,"total_notes":137,"file_path":"scores/canon/flute-normal-v1.json"},
+    {"id":"canon-flute-hard-v1","song_id":"canon","instrument":"flute","difficulty":"hard","version":1,"total_notes":209,"file_path":"scores/canon/flute-hard-v1.json"},
+    {"id":"canon-timpani-easy-v1","song_id":"canon","instrument":"timpani","difficulty":"easy","version":1,"total_notes":102,"file_path":"scores/canon/timpani-easy-v1.json"},
+    {"id":"canon-timpani-normal-v1","song_id":"canon","instrument":"timpani","difficulty":"normal","version":1,"total_notes":148,"file_path":"scores/canon/timpani-normal-v1.json"},
+    {"id":"canon-timpani-hard-v1","song_id":"canon","instrument":"timpani","difficulty":"hard","version":1,"total_notes":186,"file_path":"scores/canon/timpani-hard-v1.json"},
+    {"id":"canon-percussion-easy-v1","song_id":"canon","instrument":"percussion","difficulty":"easy","version":1,"total_notes":59,"file_path":"scores/canon/percussion-easy-v1.json"},
+    {"id":"canon-percussion-normal-v1","song_id":"canon","instrument":"percussion","difficulty":"normal","version":1,"total_notes":91,"file_path":"scores/canon/percussion-normal-v1.json"},
+    {"id":"canon-percussion-hard-v1","song_id":"canon","instrument":"percussion","difficulty":"hard","version":1,"total_notes":134,"file_path":"scores/canon/percussion-hard-v1.json"}
+  ]
+}
