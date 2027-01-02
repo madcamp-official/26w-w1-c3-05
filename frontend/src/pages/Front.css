@@ -378,3 +378,8 @@
   .title nav { gap: 8px; }
   .title nav button { min-width: 0; padding: 0 16px; font-size: 17px; }
 }
+
+/* 게스트 결과 창의 랭킹 등록 안내 */
+.invite-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.invite-actions .settings-secondary { grid-column: 1 / -1; }
+.invite-actions .account-primary:has(+ .settings-secondary):first-child { grid-column: 1 / -1; }

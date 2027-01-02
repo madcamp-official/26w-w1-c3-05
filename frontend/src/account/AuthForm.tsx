@@ -5,8 +5,10 @@ import { AccountDialog } from "./AccountDialog";
 
 export type AuthMode = "signup" | "login";
 
-export function AuthForm({ account, mode, onMode, onClose }: {
+export function AuthForm({ account, mode, onMode, onClose, onDone = onClose }: {
   account: Account; mode: AuthMode; onMode: (mode: AuthMode) => void; onClose: () => void;
+  /** 로그인이나 가입에 성공했을 때. 없으면 창만 닫는다 */
+  onDone?: () => void;
 }) {
   const [id, setId] = useState("");
   const [password, setPassword] = useState("");
@@ -26,7 +28,7 @@ export function AuthForm({ account, mode, onMode, onClose }: {
     try {
       if (signingUp) await account.signUp({ login_id: id, password, nickname: normalizeNickname(nickname) });
       else await account.signIn({ login_id: id, password });
-      onClose();
+      onDone();
     } catch (err) { setError(errorMessage(err)); }
     finally { setBusy(false); }
   }
