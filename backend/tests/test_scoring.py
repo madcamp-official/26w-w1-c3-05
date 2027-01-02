@@ -45,7 +45,7 @@ def test_clear_score_accuracy_gauge_and_counts(chart):
     assert result.result == "CLEAR"
     assert result.score == 81_000
     assert result.accuracy == 81.0
-    assert result.grade == "C"
+    assert result.grade == "B"
     assert result.final_gauge == 72
     assert result.max_combo == 9
     assert result.judged_count == result.total_notes == 10
@@ -75,7 +75,7 @@ def test_game_over_stops_at_zero_gauge(chart):
     assert result.judged_count == 9
     assert result.score == 0
     assert result.accuracy == 0
-    assert result.grade == "D"
+    assert result.grade == "F"
 
 
 def test_clear_requires_all_notes_if_gauge_remains(chart):
@@ -117,9 +117,9 @@ def test_gauge_is_capped_at_100(chart):
 @pytest.mark.parametrize(
     ("score", "expected"),
     [
-        (100_000, "S"), (97_000, "S"), (96_999, "A"), (95_000, "A"),
-        (94_999, "B"), (90_000, "B"), (89_999, "C"), (80_000, "C"),
-        (79_999, "D"), (0, "D"),
+        (100_000, "S"), (95_000, "S"), (94_999, "A"), (90_000, "A"),
+        (89_999, "B"), (80_000, "B"), (79_999, "C"), (70_000, "C"),
+        (69_999, "D"), (60_000, "D"), (59_999, "F"), (0, "F"),
     ],
 )
 def test_grade_boundaries(score, expected):
@@ -130,7 +130,7 @@ def test_functional_spec_example():
     """기능명세서 세부 정책 2의 예시: 음표 300개, 96,200점."""
     weight = 270 * 100 + 22 * 80 + 2 * 50
     assert score_from_weight(weight, 300) == 96_200
-    assert grade_from_score(96_200).value == "A"
+    assert grade_from_score(96_200).value == "S"
 
 
 def test_score_rounds_half_up_once():

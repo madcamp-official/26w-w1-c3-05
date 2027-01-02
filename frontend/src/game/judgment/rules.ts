@@ -1,6 +1,7 @@
 /** 판정 범위, 인내심 증감, 점수와 등급. 수치는 docs/planning/기능명세서.md의 세부 정책 2·3번을 따른다. */
 export type Judgment = "PERFECT" | "GREAT" | "GOOD" | "WRONG" | "MISS";
 export type Difficulty = "easy" | "normal" | "hard";
+export type Grade = "S" | "A" | "B" | "C" | "D" | "F";
 
 export type Rules = {
   label: string;
@@ -27,4 +28,4 @@ export const RULES: Record<Difficulty, Rules> = {
 export const START_GAUGE = 70;
 export const WEIGHT: Record<Judgment, number> = { PERFECT: 1, GREAT: 0.8, GOOD: 0.5, WRONG: 0, MISS: 0 };
 
-export const gradeOf = (score: number) => (score >= 97000 ? "S" : score >= 95000 ? "A" : score >= 90000 ? "B" : score >= 80000 ? "C" : "D");
+export const gradeOf = (score: number): Grade => (score >= 95000 ? "S" : score >= 90000 ? "A" : score >= 80000 ? "B" : score >= 70000 ? "C" : score >= 60000 ? "D" : "F");

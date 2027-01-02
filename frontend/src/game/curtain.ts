@@ -1,7 +1,8 @@
 /** 연주가 끝난 뒤의 커튼콜: 등급에 따른 객석 반응과, 단원이 일어나 인사하는 시간표. */
 import { type Mood, moodOf } from "./scene/rig/gaze";
 
-export type Grade = "S" | "A" | "B" | "C" | "D";
+import type { Grade } from "./judgment/rules";
+export type { Grade } from "./judgment/rules";
 
 export type Applause = {
   /** 일어서는 관객과 박수 치는 관객의 비율 */
@@ -30,6 +31,7 @@ export const APPLAUSE: Record<Grade, Applause> = {
   B: { stand: 0.6, clap: 0.9, cheer: 0, rate: 3, sounds: [{ name: "big", gain: 0.5, at: 0.3 }] },
   C: { stand: 0.15, clap: 0.45, cheer: 0, rate: 2.5, sounds: [{ name: "small", gain: 0.5, at: 0.4 }] },
   D: { stand: 0.012, clap: 0.035, cheer: 0, rate: 0, sounds: CLAP_TIMES.map((at) => ({ name: "clap" as const, gain: 1, at })) },
+  F: { stand: 0, clap: 0.012, cheer: 0, rate: 0, sounds: CLAP_TIMES.map((at) => ({ name: "clap" as const, gain: 0.4, at })) },
 };
 
 /** 박수가 시작되고 결과 창이 다시 뜨기까지(초) */

@@ -64,7 +64,7 @@ def test_record_response_and_retry(client):
     body = play(judgment="GOOD")
     saved = save(client, body)
     r = saved["record"]
-    assert r["score"] == 50_000 and r["accuracy"] == 50 and r["grade"] == "D"
+    assert r["score"] == 50_000 and r["accuracy"] == 50 and r["grade"] == "F"
     assert r["final_gauge"] == 70 and r["max_combo"] == 10 and r["result"] == "CLEAR"
     assert r["counts"] == dict(GOOD=10, PERFECT=0, GREAT=0, WRONG=0, MISS=0)
     assert r["played_at"].endswith("Z") and r["play_id"] == body["play_id"]

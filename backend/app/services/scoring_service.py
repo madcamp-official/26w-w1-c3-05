@@ -42,15 +42,17 @@ def score_from_weight(weight: int, total_notes: int) -> int:
 
 
 def grade_from_score(score: int) -> Grade:
-    if score >= 97_000:
-        return Grade.S
     if score >= 95_000:
-        return Grade.A
+        return Grade.S
     if score >= 90_000:
-        return Grade.B
+        return Grade.A
     if score >= 80_000:
+        return Grade.B
+    if score >= 70_000:
         return Grade.C
-    return Grade.D
+    if score >= 60_000:
+        return Grade.D
+    return Grade.F
 
 
 def calculate_score(request: ScoreCalculationRequest) -> ScoreCalculationResult:
