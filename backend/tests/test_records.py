@@ -94,7 +94,7 @@ def test_order_conflict_and_other_user(client):
 
 def test_game_over_and_best(client):
     query = {"difficulty": "normal"}
-    over = save(client, play(judgments=["MISS"] + ["EXTRA"] * 43))
+    over = save(client, play(judgments=["MISS"] + ["EXTRA"] * 30))
     assert over["record"]["result"] == "GAME_OVER"
     assert not over["is_new_best"] and not over["is_new_instrument_best"]
     assert client.get(BEST, params=query).json() == {"best": None}
@@ -105,7 +105,7 @@ def test_game_over_and_best(client):
     assert other["previous_best_score"] == 100_000 and other["previous_instrument_best_score"] is None
     assert save(client, play(difficulty="hard", judgment="GOOD"))["is_new_best"]
     assert not save(client, play())["is_new_best"]
-    later = save(client, play(judgments=["MISS"] + ["EXTRA"] * 43))
+    later = save(client, play(judgments=["MISS"] + ["EXTRA"] * 30))
     assert later["previous_best_score"] == later["previous_instrument_best_score"] == 100_000
     assert client.get(BEST, params=query).json()["best"] == top["record"]
     query["instrument"] = "violin"
@@ -117,7 +117,7 @@ def test_paging(client):
     a = save(client, play())["record"]
     save(client, play("violin"))
     save(client, play(difficulty="hard"))
-    b = save(client, play(judgments=["MISS"] + ["EXTRA"] * 43))["record"]
+    b = save(client, play(judgments=["MISS"] + ["EXTRA"] * 30))["record"]
     for page, expected in enumerate(([b], [a], []), 1):
         params = dict(instrument="piano", difficulty="normal", page=page, size=1)
         assert client.get(ME, params=params).json() == dict(
@@ -306,9 +306,9 @@ def test_extra_hits_and_independent_best(client):
     assert not other["my_best"]["is_perfect_play"]
     assert save(client, play())["my_best"]["is_perfect_play"]
     assert client.get(ME+"/bests", params={"song_id":"absent"}).json() == {"items":[]}
-    over = save(client, play(judgments=["EXTRA"]*47))
+    over = save(client, play(judgments=["EXTRA"]*35))
     assert over["record"]["result"] == "GAME_OVER" and over["record"]["score"] == 0
-    assert over["record"]["extra_hits"] == 47
+    assert over["record"]["extra_hits"] == 35
 
 
 def test_catalog_latest_and_immutable(client, tmp_path):

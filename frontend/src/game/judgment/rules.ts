@@ -7,24 +7,21 @@ export type Rules = {
   label: string;
   /** 판정 범위(초) */
   window: { PERFECT: number; GREAT: number; GOOD: number };
-  gauge: Record<Judgment, number>;
-  /** 판정 구간 밖에서 키를 눌렀을 때 */
-  extra: number;
 };
 
 const LOOSE = { PERFECT: 0.06, GREAT: 0.12, GOOD: 0.2 };
 
 export const RULES: Record<Difficulty, Rules> = {
-  easy: { label: "쉬움", window: LOOSE, gauge: { PERFECT: 2, GREAT: 1, GOOD: 0, WRONG: -8, MISS: -10 }, extra: -2 },
-  normal: { label: "보통", window: LOOSE, gauge: { PERFECT: 1, GREAT: 0.5, GOOD: 0, WRONG: -5, MISS: -6 }, extra: -1.5 },
+  easy: { label: "쉬움", window: LOOSE },
+  normal: { label: "보통", window: LOOSE },
   hard: {
     label: "어려움",
     window: { PERFECT: 0.03, GREAT: 0.06, GOOD: 0.1 },
-    gauge: { PERFECT: 0.5, GREAT: 0.25, GOOD: 0, WRONG: -3, MISS: -4 },
-    extra: -1,
   },
 };
 
+/** 모든 난이도 공통 인내심 규칙. */
+export const GAUGE_DELTA = { PERFECT: 2, GREAT: 1, GOOD: 0, WRONG: -8, MISS: -10, EXTRA: -2 } as const;
 export const START_GAUGE = 70;
 export const WEIGHT: Record<Judgment, number> = { PERFECT: 1, GREAT: 0.8, GOOD: 0.5, WRONG: 0, MISS: 0 };
 

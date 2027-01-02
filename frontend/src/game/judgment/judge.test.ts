@@ -86,7 +86,7 @@ describe("판정", () => {
     expect(j.press("S", 0)?.judgment).toBe("WRONG");
     expect(j.advance(0.5)).toBe(0);
     expect(j.judgments).toEqual(["WRONG"]);
-    expect(j.gauge).toBe(65);
+    expect(j.gauge).toBe(62);
   });
 
   it("치지 않고 지나가면 MISS다", () => {
@@ -102,7 +102,17 @@ describe("판정", () => {
     expect(j.press(chart[0].key!, 0.05)?.judgment).toBe("EXTRA");
     expect(j.judgments).toHaveLength(1);
     expect(j.combo).toBe(1);
-    expect(j.gauge).toBe(71 - 1.5);
+    expect(j.gauge).toBe(72 - 2);
+  });
+
+  it.each(["easy", "normal", "hard"] as const)("%s 난이도 인내심 증감은 공통이다", (level) => {
+    const j = judge(level);
+    j.press(chart[0].key!, chart[0].startTime);
+    expect(j.gauge).toBe(72);
+    j.press(chart[0].key!, chart[0].startTime + 0.01);
+    expect(j.gauge).toBe(70);
+    j.advance(chart[1].startTime + 0.21);
+    expect(j.gauge).toBe(60);
   });
 
   it("곡 시작 전의 손풀기는 감점하지 않는다", () => {
@@ -131,7 +141,7 @@ describe("판정", () => {
     const j = judge();
     j.advance(1000);
     expect(j.over).toBe(true);
-    expect(j.counts.MISS).toBe(12); // 70 ÷ 6
+    expect(j.counts.MISS).toBe(7); // 70 ÷ 10
     expect(j.press("A", 1000)).toBeNull();
   });
 });

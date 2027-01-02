@@ -1,5 +1,5 @@
 import type { Note, NoteKey } from "../score/types";
-import { type Judgment, type Rules, START_GAUGE, WEIGHT } from "./rules";
+import { type Judgment, type Rules, GAUGE_DELTA, START_GAUGE, WEIGHT } from "./rules";
 
 export type Hit = { judgment: Judgment; index: number; offset: number } | { judgment: "EXTRA" };
 
@@ -71,7 +71,7 @@ export class Judge {
     if (index < 0) {
       if (time < this.notes[0].startTime - window.GOOD) return null;
       this.extraHits++;
-      this.change(this.rules.extra);
+      this.change(GAUGE_DELTA.EXTRA);
       return { judgment: "EXTRA" };
     }
     const miss = Math.abs(offset);
@@ -87,7 +87,7 @@ export class Judge {
     this.counts[judgment]++;
     this.combo = judgment === "WRONG" || judgment === "MISS" ? 0 : this.combo + 1;
     this.maxCombo = Math.max(this.maxCombo, this.combo);
-    this.change(this.rules.gauge[judgment]);
+    this.change(GAUGE_DELTA[judgment]);
   }
 
   private change(by: number) {
