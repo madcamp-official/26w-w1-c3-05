@@ -30,6 +30,8 @@ const INPUT_GRACE = 0.05;
 /** 대신 내는 음에 넘길 때 겹치는 시간과, 늦게 쳐도 내 음이 내는 가장 짧은 길이(초) */
 const OVERLAP = 0.03;
 const MIN_HAND_OFF = 0.15;
+/** 다음 음도 내가 칠 때, 친 음을 악보보다 더 끄는 시간(초). 빠른 구간에서 조금 늦게 쳐도 이어진다 */
+const LEGATO_HOLD = 0.2;
 
 type Options = {
   synth: ViolinSynth;
@@ -184,9 +186,9 @@ export function usePerformance({ synth, live, setGauge, practice = false }: Opti
     (code: string, delay: number) => {
       const key = keyNoteOf(code);
       if (!key || state.current === "paused" || live.current.gauge <= 0) return;
-      const sound = (pitch: string, duration: number, fingering = fingeringOf(pitch)) => {
+      const sound = (pitch: string, duration: number, fingering = fingeringOf(pitch), hold = 0) => {
         live.current.manual = { fingering, at: live.current.clock, duration };
-        void synth.tap(pitch, duration);
+        void synth.tap(pitch, duration, hold);
       };
       const heard = synth.heard;
       const hit = state.current === "playing" && heard !== null ? judge.current?.press(key.key, heard - delay) : null;
@@ -207,7 +209,8 @@ export function usePerformance({ synth, live, setGauge, practice = false }: Opti
         // 뒤 음을 대신 내주는 자리면 그 음이 시작하는 순간까지 끌어 빈틈 없이 넘긴다
         const handOff = written < note.duration ? note.startTime + written - synth.now! : null;
         // 아니면, 조금 일찍 쳤을 때 그만큼 더 끌어서 악보의 음이 끝나는 곳까지 닿게 한다
-        sound(note.pitch, handOff === null ? written + Math.max(0, -hit.offset) : Math.max(MIN_HAND_OFF, handOff + OVERLAP));
+        if (handOff === null) sound(note.pitch, written + Math.max(0, -hit.offset), undefined, LEGATO_HOLD);
+        else sound(note.pitch, Math.max(MIN_HAND_OFF, handOff + OVERLAP));
       }
       report(hit.judgment, hit.judgment === "EXTRA" ? -1 : hit.index, key.key);
       if (judge.current!.over) over();
