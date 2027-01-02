@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.auth import router as auth_router
 from app.api.health import router as health_router
 from app.api.leaderboard import router as leaderboard_router
 from app.api.records import router as records_router
@@ -26,6 +27,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     api.include_router(health_router, prefix="/api")
     api.include_router(users_router, prefix="/api")
+    api.include_router(auth_router, prefix="/api")
     api.include_router(records_router, prefix="/api")
     api.include_router(leaderboard_router, prefix="/api")
     return api
