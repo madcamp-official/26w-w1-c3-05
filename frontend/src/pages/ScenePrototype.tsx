@@ -1,3 +1,5 @@
+import { RankingInvite } from "../account/RankingInvite";
+import type { Account } from "../account/useAccount";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { type RefObject, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -136,7 +138,7 @@ function CameraRig({ view }: { view: View }) {
   return <OrbitControls makeDefault enableDamping={false} enabled={view !== "seat"} />;
 }
 
-export function ScenePrototype({ practice = false, onExit }: { practice?: boolean; onExit: () => void }) {
+export function ScenePrototype({ account, onMember, practice = false, guest = false, guestNickname = "게스트", volume = 100, backingVolume = 100, onExit }: { account?: Account; onMember?: () => void; practice?: boolean; guest?: boolean; guestNickname?: string; volume?: number; backingVolume?: number; onExit: () => void }) {
   const synth = useMemo(() => new ViolinSynth(), []);
   const [view, setView] = useState<View>(initialView in VIEWS ? initialView : "seat");
   const [gauge, setGauge] = useState(Number(query.get("gauge") ?? 70));
@@ -144,7 +146,11 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
   const [open, setOpen] = useState(false);
   const [hints, setHints] = useState(query.get("hints") !== "0");
   /** 자동 연주와 다른 악기 합주의 음량(%). 100이 기본값 */
-  const [volumes, setVolumes] = useState({ auto: 100, backing: 100 });
+  const [volumes, setVolumes] = useState({ auto: 100, backing: backingVolume });
+  useEffect(() => { synth.setMasterVolume(volume / 100); }, [synth, volume]);
+  useEffect(() => { synth.setVolume("backing", backingVolume / 100); }, [synth, backingVolume]);
+  /** 게스트에게 랭킹 등록 안내 창을 띄웠는지 */
+  const [inviting, setInviting] = useState(false);
   const [pressed, setPressed] = useState<string | null>(null);
   /** 연주 화면. 기본은 떨어지는 노트이고 ?mode=sheet 이면 악보로 연다 */
   const [mode, setMode] = useState<"notes" | "sheet">(query.get("mode") === "sheet" ? "sheet" : "notes");
@@ -227,6 +233,8 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
   }, [synth, game.endless]);
 
   useEffect(() => {
+    // 로그인 창에 입력하는 글자를 연주 키로 가로채지 않는다
+    if (inviting) return;
     // 누른 순간만 쓴다. 떼는 시점은 화면의 키 표시를 끄는 데만 쓰고 소리와 동작에는 영향이 없다
     const down = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -269,7 +277,7 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", blur);
     };
-  }, [status, away, keys, start, stop, pause, resume, press]);
+  }, [status, away, inviting, keys, start, stop, pause, resume, press]);
 
   return (
     <main className="proto">
@@ -308,6 +316,7 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
       <section className={`sheet${lanes ? " lanes" : ""}${across && status !== "over" && status !== "clear" && !(preview?.feat && revealed) ? " band" : ""}${away ? " away" : ""}`} inert={away} aria-label={lanes ? "연주 레인" : "악보"}>
         <header>
           {practice && <em>연습 중 · 틀려도 끝나지 않아요</em>}
+          {!practice && guest && <em>{guestNickname} · 게스트 연주 (랭킹 제외)</em>}
           <b>Canon In D</b>
           <span>Johann Pachelbel</span>
         </header>
@@ -434,7 +443,9 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
           </footer>
         )}
         <Judgment countdown={game.countdown} last={board.last} keys={keys} />
-        {(status === "over" || (status === "clear" && revealed)) && <Result board={board} over={status === "over"} onRetry={start} onClose={stop} />}
+        {(status === "over" || (status === "clear" && revealed)) && (
+          <Result board={board} over={status === "over"} onRetry={start} onClose={stop} onRank={account && guest && !practice && status === "clear" ? () => setInviting(true) : undefined} />
+        )}
         {status === "idle" && preview?.feat && revealed && (
           <Result
             board={sampleBoard(preview.feat, game.chart.length)}
@@ -583,6 +594,19 @@ export function ScenePrototype({ practice = false, onExit }: { practice?: boolea
           </>
         )}
       </aside>
+
+      {inviting && account && (
+        <RankingInvite
+          account={account}
+          onMember={() => onMember?.()}
+          onReplay={() => {
+            setInviting(false);
+            onMember?.();
+            start();
+          }}
+          onClose={() => setInviting(false)}
+        />
+      )}
 
       {/* 노트 화면에는 레인 아래에 키가 적혀 있다 */}
       <ul className="keys" hidden={lanes || away}>

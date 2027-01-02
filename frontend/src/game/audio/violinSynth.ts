@@ -93,6 +93,8 @@ type Tracks = { backing: AudioBuffer; backingNoFlute: AudioBuffer; flute: AudioB
 export class ViolinSynth {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private output: GainNode | null = null;
+  private masterVolume = 1;
   /** 팀파니 소리를 다듬는 길의 입구 */
   private drumBus: AudioNode | null = null;
   private mine: Instrument = "violin";
@@ -128,18 +130,27 @@ export class ViolinSynth {
   private ensure() {
     if (!this.ctx) {
       this.ctx = new AudioContext();
+      this.output = this.ctx.createGain();
+      this.output.gain.value = this.masterVolume;
+      this.output.connect(this.ctx.destination);
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.25;
-      this.master.connect(this.ctx.destination);
+      this.master.connect(this.output);
       this.autoBus = this.ctx.createGain();
       this.autoBus.gain.value = MIX[this.mine].auto * this.volume.auto;
       this.autoBus.connect(this.master);
       this.backingBus = this.ctx.createGain();
       this.backingBus.gain.value = MIX[this.mine].backing * this.volume.backing;
-      this.backingBus.connect(this.ctx.destination);
-      this.drumBus = drumTone(this.ctx);
+      this.backingBus.connect(this.output);
+      this.drumBus = drumTone(this.ctx, this.output);
     }
     return { ctx: this.ctx, master: this.master! };
+  }
+
+  /** 모든 소리(연주, 합주, 박수와 효과음)의 마스터 음량. */
+  setMasterVolume(ratio: number) {
+    this.masterVolume = Number.isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : 1;
+    if (this.output && this.ctx) this.output.gain.setTargetAtTime(this.masterVolume, this.ctx.currentTime, 0.02);
   }
 
   /** 자동 연주나 합주의 음량. 1이 기본값이다 */
@@ -318,7 +329,7 @@ export class ViolinSynth {
       source.buffer = buffers[i];
       const level = ctx.createGain();
       level.gain.value = gain;
-      source.connect(level).connect(ctx.destination);
+      source.connect(level).connect(this.output!);
       source.start(t + at);
       this.playing.add(source);
       source.onended = () => this.playing.delete(source);
@@ -341,7 +352,7 @@ export class ViolinSynth {
         gain.gain.setValueAtTime(0, at);
         gain.gain.linearRampToValueAtTime(CHIME_GAIN * level * part, at + 0.005);
         gain.gain.exponentialRampToValueAtTime(0.001, at + decay);
-        osc.connect(gain).connect(ctx.destination);
+        osc.connect(gain).connect(this.output!);
         osc.start(at);
         osc.stop(at + decay);
         this.playing.add(osc);
@@ -532,7 +543,7 @@ export class ViolinSynth {
 }
 
 /** 팀파니의 중음을 키우고 큰 소리를 둥글게 누른다. 지연이 없는 방법만 쓴다 */
-function drumTone(ctx: AudioContext): AudioNode {
+function drumTone(ctx: AudioContext, output: AudioNode): AudioNode {
   const { mid, drive, ceiling } = TIMPANI_TONE;
   const body = ctx.createBiquadFilter();
   body.type = "peaking";
@@ -543,6 +554,6 @@ function drumTone(ctx: AudioContext): AudioNode {
   fit.gain.value = 1 / DRIVE_RANGE;
   const press = ctx.createWaveShaper();
   press.curve = Float32Array.from({ length: 2049 }, (_, i) => ceiling * Math.tanh(drive * DRIVE_RANGE * (i / 1024 - 1)));
-  body.connect(fit).connect(press).connect(ctx.destination);
+  body.connect(fit).connect(press).connect(output);
   return body;
 }

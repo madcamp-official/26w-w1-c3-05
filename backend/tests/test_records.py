@@ -340,6 +340,9 @@ def test_song_filters_default_to_all_songs(client):
                      difficulty="normal", version=1, total_notes=10, file_path="scores/test.json"))
         db.commit()
 
+    client.headers.pop("Authorization", None)
+    member = client.post("/api/auth/signup", json={"nickname": "회원", "login_id": "member_1", "password": "test-password"}).json()
+    client.headers["Authorization"] = "Bearer " + member["access_token"]
     original = save(client, play(judgment="GREAT"))["record"]
     another = save(client, play(chart_id="another-piano-normal"))["record"]
     assert original["song_id"] == "test" and another["song_id"] == "another-song"
