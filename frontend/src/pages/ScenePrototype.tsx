@@ -76,7 +76,7 @@ function LookUp({ live, active }: { live: RefObject<Live>; active: boolean }) {
   return null;
 }
 
-function Lights() {
+export function Lights() {
   const target = useMemo(() => {
     const o = new Object3D();
     o.position.set(0, 0.6, 3.1);
@@ -121,7 +121,7 @@ function CameraRig({ view }: { view: View }) {
   return <OrbitControls makeDefault enableDamping={false} enabled={view !== "seat"} />;
 }
 
-export function ScenePrototype() {
+export function ScenePrototype({ practice = false, onExit }: { practice?: boolean; onExit: () => void }) {
   const synth = useMemo(() => new ViolinSynth(), []);
   const [view, setView] = useState<View>(initialView in VIEWS ? initialView : "seat");
   const [gauge, setGauge] = useState(Number(query.get("gauge") ?? 70));
@@ -136,7 +136,7 @@ export function ScenePrototype() {
   const live = useRef<Live>({ songTime: null, gauge, glanceUntil: -1, clock: 0, manual: null, curtain: null });
   const seats = useMemo(() => [...violinSeats(violins), ...OTHER_SEATS], [violins]);
   const mood = moodOf(gauge);
-  const game = usePerformance({ synth, live, setGauge });
+  const game = usePerformance({ synth, live, setGauge, practice });
   const { status, board, start, stop, pause, resume, press } = game;
   const busy = status === "playing" || status === "paused";
   const time = useCallback(() => frozenTime ?? synth.heard, [synth]);
@@ -263,6 +263,7 @@ export function ScenePrototype() {
 
       <section className={`sheet${mode === "notes" ? " lanes" : ""}${away ? " away" : ""}`} inert={away} aria-label={mode === "notes" ? "연주 레인" : "악보"}>
         <header>
+          {practice && <em>연습 중 · 틀려도 끝나지 않아요</em>}
           <b>Canon In D</b>
           <span>Johann Pachelbel</span>
         </header>
@@ -295,7 +296,7 @@ export function ScenePrototype() {
                 start();
               }}
             >
-              {game.fromBar > 1 ? `${game.fromBar}마디부터 연주` : "연주 시작"} (Space)
+              {game.fromBar > 1 ? `${game.fromBar}마디부터 연주` : practice ? "연습 시작" : "연주 시작"} (Space)
             </button>
             <button
               onClick={(e) => {
@@ -366,6 +367,7 @@ export function ScenePrototype() {
                 ))}
               </select>
             </label>
+            <button onClick={onExit}>처음 화면</button>
           </footer>
         )}
         <Judgment countdown={game.countdown} last={board.last} />
