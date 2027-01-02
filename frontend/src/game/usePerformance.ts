@@ -6,7 +6,7 @@ import { type Difficulty, type Judgment, RULES, START_GAUGE } from "./judgment/r
 import type { Live } from "./scene/Ensemble";
 import { fingeringOf } from "./scene/rig/bowing";
 import { COUNT_IN, countIn } from "./score/backing";
-import { BAR_COUNT, BEAT, CHART_LENGTH, chartOf } from "./score/canonInC";
+import { BAR_COUNT, BEAT, CHART_LENGTH, autoNotesOf, chartOf } from "./score/canonInC";
 import { FREE_DURATION, keyNoteOf } from "./score/keys";
 
 export type Status = "idle" | "listening" | "playing" | "paused" | "over" | "clear";
@@ -109,15 +109,15 @@ export function usePerformance({ synth, live, setGauge }: Options) {
     judge.current.floor = endless ? 1 : 0;
     setFailed(false);
     change("playing");
-    synth.accompany(countIn, COUNT_IN * BEAT + 0.15, from).catch(unplayable);
+    synth.accompany(countIn, COUNT_IN * BEAT + 0.15, from, autoNotesOf(level)).catch(unplayable);
   }, [synth, chart, level, endless, fromBar, from, reset, change, unplayable]);
 
   const listen = useCallback(() => {
     reset();
     setFailed(false);
     change("listening");
-    synth.start(chart, CHART_LENGTH, () => change("idle"), from).catch(unplayable);
-  }, [synth, chart, from, reset, change, unplayable]);
+    synth.start(chart, CHART_LENGTH, () => change("idle"), from, autoNotesOf(level)).catch(unplayable);
+  }, [synth, chart, level, from, reset, change, unplayable]);
 
   const pause = useCallback(() => {
     if (state.current !== "playing") return;
@@ -193,7 +193,7 @@ export function usePerformance({ synth, live, setGauge }: Options) {
         // 같은 D 키라도 악보에 적힌 높이의 미가 난다
         const note = chart[first.current + hit.index];
         // 조금 일찍 쳤으면 그만큼 더 끌어서 악보의 음이 끝나는 곳까지 닿게 한다
-        sound(note.pitch, note.duration + Math.max(0, -hit.offset));
+        sound(note.pitch, note.sounds[0].duration + Math.max(0, -hit.offset));
       }
       report(hit.judgment);
       if (judge.current!.over) over();

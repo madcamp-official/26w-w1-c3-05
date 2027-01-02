@@ -5,7 +5,7 @@ import type { Note } from "./types";
 /**
  * 파헬벨 캐논 바이올린 선율(조표 없는 C장조). 팀에서 정한 악보를 음표 데이터로 옮긴 것이다.
  * 악보 이미지는 저장소에 넣지 않고 화면에서 이 데이터로 다시 그린다.
- * BARS가 원본이고, 치기 어려운 13~20마디는 EASIER에 간추린 가락을 따로 둔다.
+ * 쉬움·보통은 16분음표의 절반을 자동으로 연주해 준다(chart, autoNotes).
  * 한 칸이 한 마디이고, w=온음표 h=2분음표 8=8분음표 16=16분음표다.
  */
 const BARS = [
@@ -31,18 +31,6 @@ const BARS = [
   "C5h B4h", "A4h G4h", "A4h B4h", "E5h D5h",
   "C5h B4h", "A4h G4h", "A4h B4h", "C5w",
 ];
-
-/** 원본의 16분음표 구간을 8분음표로 간추린 마디. "어려움"만 원본 그대로 친다. */
-const EASIER: Record<number, string> = {
-  13: "G5 E5 G5 E5 C5 D5 E5 F5",
-  14: "E5 D5 E5 E4 G4 F4 G4 B4",
-  15: "A4 B4 C5 G4 E4 A4 B4 G4",
-  16: "F4 G4 F4 A4 B4 C5 D5 F5",
-  17: "G5 E5 G5 E5 C5 D5 E5 F5",
-  18: "E5 D5 E5 E4 G4 F4 G4 B4",
-  19: "A4 B4 A4 G4 F4 E4 G4 B4",
-  20: "A4 B4 C5 B4 G4 A4 C5 D5",
-};
 
 const BEATS = { w: 4, h: 2, "8": 0.5, "16": 0.25 } as const;
 export type NoteValue = keyof typeof BEATS;
@@ -91,10 +79,19 @@ function build(bars: string[]): ChartNote[] {
 }
 
 export const originalChart = build(BARS);
-/** 쉬움·보통이 치는 악보. 가장 짧은 음이 8분음표다. */
-export const chart = build(
-  BARS.map((bar, i) => EASIER[i + 1]?.split(" ").map((pitch) => `${pitch}:8`).join(" ") ?? bar),
-);
+
+const onEighth = (n: ChartNote) => Number.isInteger(n.beat * 2);
+/**
+ * 쉬움·보통이 치는 악보. 8분음표 자리의 음만 치므로 16분음표 쌍은 앞 음을 치고,
+ * 소리는 16분음표 길이로 내서 뒤 음(autoNotes)이 이어지게 한다.
+ */
+export const chart: ChartNote[] = originalChart
+  .filter(onEighth)
+  .map((n, noteId) => (n.value === "16" ? { ...n, noteId, value: "8", duration: BEATS["8"] * BEAT } : { ...n, noteId }));
+/** 쉬움·보통에서 대신 연주해 주는 16분음표 쌍의 뒤 음 */
+export const autoNotes = originalChart.filter((n) => !onEighth(n));
+
 export const chartOf = (level: Difficulty) => (level === "hard" ? originalChart : chart);
+export const autoNotesOf = (level: Difficulty) => (level === "hard" ? [] : autoNotes);
 
 export const CHART_LENGTH = chart.reduce((end, n) => Math.max(end, n.startTime + n.duration), 0);

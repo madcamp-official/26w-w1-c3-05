@@ -2,7 +2,7 @@ import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import { type RefObject, useEffect, useMemo } from "react";
 import { Vector3 } from "three";
-import { BPM, type ChartNote } from "../score/canonInC";
+import { BPM, originalChart } from "../score/canonInC";
 import { MY_EYE, MY_HOLD, MY_LOOK, MY_BODY, type Seat } from "./layout";
 import { createMarimba, createPiano, createTimpani } from "./props/instrumentBlockout";
 import { Chair, MusicStand } from "./props/stageProps";
@@ -17,11 +17,11 @@ export type Live = Pick<PlayerInput, "songTime" | "clock" | "gauge" | "glanceUnt
 
 const INSTRUMENT = { piano: createPiano, marimba: createMarimba, timpani: createTimpani } as const;
 
-export function Musician({ seat, live, chart }: { seat: Seat; live: RefObject<Live>; chart: ChartNote[] }) {
+export function Musician({ seat, live }: { seat: Seat; live: RefObject<Live> }) {
   const { scene } = useGLTF(MODEL[seat.look.body]);
   const player = useMemo(
-    () => (seat.role === "violin" ? new ViolinPlayer(scene, chart, seat.phase, seat.look) : new StandInPlayer(scene, seat.role, seat.phase, seat.look)),
-    [scene, seat, chart],
+    () => (seat.role === "violin" ? new ViolinPlayer(scene, originalChart, seat.phase, seat.look) : new StandInPlayer(scene, seat.role, seat.phase, seat.look)),
+    [scene, seat],
   );
   const instrument = useMemo(() => (seat.role in INSTRUMENT ? INSTRUMENT[seat.role as keyof typeof INSTRUMENT]() : null), [seat.role]);
   const watcher = useMemo(() => new Vector3(...MY_EYE), []);

@@ -166,7 +166,7 @@ export function ScenePrototype() {
         <Hall />
         <Suspense fallback={null}>
           {seats.map((seat) => (
-            <Musician key={seat.id} seat={seat} live={live} chart={game.chart} />
+            <Musician key={seat.id} seat={seat} live={live} />
           ))}
           <Me live={live} firstPerson={view === "seat"} />
         </Suspense>
