@@ -1,0 +1,250 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  animation: house-lights 1.2s ease-out;
+}
+/* 글자가 놓이는 위아래만 남색으로 어둡게 깔고 단원들 얼굴은 그대로 둔다 */
+.title {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: clamp(20px, 5vh, 56px) 20px clamp(24px, 6vh, 64px);
+  background:
+    linear-gradient(rgb(11 18 48 / 0.94), rgb(11 18 48 / 0.72) 22%, rgb(11 18 48 / 0) 44%),
+    linear-gradient(0deg, rgb(11 18 48 / 0.92), rgb(11 18 48 / 0) 34%);
+  color: var(--cream);
+  text-align: center;
+}
+.title h1 {
+  margin: 0;
+  padding: 0 0.06em;
+  font: 700 clamp(56px, 17vh, 168px) / 0.95 var(--display);
+  letter-spacing: -0.02em;
+  background: linear-gradient(175deg, #fff3c4 20%, #c79a3e 55%, #f5dc93 80%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 3px rgb(0 0 0 / 0.6));
+}
+.title p {
+  margin: 0.5em 0 0;
+  font-size: clamp(16px, 2.8vh, 24px);
+  text-shadow: 0 1px 4px #000;
+}
+.title nav {
+  display: flex;
+  gap: 14px;
+}
+.title nav button {
+  min-width: 184px;
+  min-height: 56px;
+  padding: 0 28px;
+  border: 1px solid var(--gold);
+  border-radius: 2px;
+  background: rgb(11 18 48 / 0.88);
+  color: var(--cream);
+  font: 700 20px var(--text);
+  cursor: pointer;
+}
+.title nav button:hover {
+  background: #22305f;
+}
+.title nav .primary {
+  background: var(--foil);
+  color: var(--navy);
+}
+.title nav .primary:hover {
+  background: #fbeab0;
+}
+.title button:focus-visible {
+  outline: 2px solid #fff3c4;
+  outline-offset: 3px;
+}
+
+/* 결과 화면과 같은 속지: 크림색 종이와 금색 이중 테두리 */
+.ranking {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  overflow: auto;
+  background: rgb(11 18 48 / 0.66);
+}
+.ranking-page {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(820px, 100%);
+  min-height: min(664px, 100%);
+  padding: 22px 34px 18px;
+  border: 3px double #b08a36;
+  outline: 8px solid #fbf7ec;
+  background: #fbf7ec;
+  color: var(--ink);
+  box-shadow: 0 18px 60px 8px rgb(0 0 0 / 0.65);
+}
+.ranking header,
+.ranking footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ranking h1 {
+  margin: 0;
+  font: 700 36px/1.1 var(--text);
+}
+.ranking button {
+  min-height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--navy);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--navy);
+  font: 700 14px var(--text);
+  cursor: pointer;
+}
+.ranking button:hover:not(:disabled) {
+  background: rgb(19 28 63 / 0.08);
+}
+.ranking button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.ranking button:focus-visible {
+  outline: 2px solid var(--gold-ink);
+  outline-offset: 2px;
+}
+.ranking-levels {
+  display: flex;
+}
+.ranking-levels button {
+  min-width: 84px;
+}
+.ranking-levels button + button {
+  margin-left: -1px;
+}
+.ranking .ranking-levels button[aria-pressed="true"] {
+  background: var(--navy);
+  color: var(--cream);
+}
+.ranking-instruments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  margin-top: 10px;
+  border-bottom: 1px solid #b08a36;
+}
+.ranking-instruments button {
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  color: #5b5743;
+  font-weight: 400;
+}
+.ranking-instruments button[aria-pressed="true"] {
+  border-color: var(--navy);
+  color: var(--navy);
+  font-weight: 700;
+}
+.ranking-body {
+  flex: 1;
+  display: grid;
+  margin: 8px 0 10px;
+  overflow-x: auto;
+  transition: opacity 0.15s;
+}
+.ranking-body[aria-busy="true"] {
+  opacity: 0.5;
+}
+.ranking-note {
+  place-self: center;
+  margin: 0;
+  text-align: center;
+}
+.ranking table {
+  align-self: start;
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.ranking thead th {
+  padding: 6px 10px;
+  color: #6b5a32;
+  font-size: 13px;
+  font-weight: 400;
+}
+.ranking th,
+.ranking td {
+  height: 38px;
+  padding: 0 10px;
+  text-align: right;
+  white-space: nowrap;
+}
+.ranking thead th {
+  height: 28px;
+}
+.ranking :is(th, td):nth-child(1) {
+  width: 52px;
+  text-align: center;
+}
+.ranking :is(th, td):nth-child(2),
+.ranking :is(th, td):nth-child(3) {
+  text-align: left;
+}
+.ranking tbody tr {
+  border-top: 1px dotted #b9a67a;
+}
+.ranking tbody th {
+  font-weight: 700;
+}
+.ranking tbody td:nth-child(1),
+.ranking tbody td:nth-child(n + 4) {
+  font: 700 19px var(--display);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.ranking tbody td:last-child {
+  font-size: 23px;
+}
+.ranking tr[data-top] td:first-child {
+  color: var(--gold-ink);
+  font-size: 30px;
+}
+.ranking-pager {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+@keyframes house-lights {
+  from {
+    opacity: 0;
+  }
+}
+@media (max-width: 600px) {
+  .title h1 {
+    font-size: 17vw;
+  }
+  .title nav {
+    flex-direction: column;
+    width: 100%;
+  }
+  .ranking-page {
+    padding: 16px 12px;
+  }
+  .ranking :is(th, td):nth-child(3),
+  .ranking :is(th, td):nth-child(4) {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .backdrop {
+    animation: none;
+  }
+}
