@@ -110,6 +110,9 @@ body {
   color: var(--cream);
   font-size: 12px;
 }
+.keys li:nth-child(5) {
+  margin-left: 40px;
+}
 .keys b {
   font: 700 20px var(--display);
 }
@@ -269,7 +272,7 @@ body {
 /* 떨어지는 노트: 뒤의 단원이 보이도록 좁게, 아래 가운데에 둔다 */
 .sheet.lanes {
   bottom: 10px;
-  width: min(440px, calc(100vw - 32px));
+  width: min(580px, calc(100vw - 32px));
   background: rgb(11 18 48 / 0.82);
   color: var(--cream);
 }

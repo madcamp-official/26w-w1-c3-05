@@ -1,4 +1,4 @@
-export type NoteKey = "A" | "S" | "D" | "F" | "J" | "K" | "L";
+export type NoteKey = "A" | "S" | "D" | "F" | "J" | "K" | "L" | ";";
 
 /** docs/architecture/architecture.md의 음표 데이터 형식과 같다. */
 export type Note = {

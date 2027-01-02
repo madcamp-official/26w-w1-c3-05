@@ -6,8 +6,46 @@ import type { Mark } from "./ScoreSheet";
 
 const HEAD = 24;
 export const FOOT = 40;
-const HANDS = { left: "#d9b25a", right: "#f1ead8" };
-const handOf = (index: number) => (index < 4 ? HANDS.left : HANDS.right);
+const GOLD = "#d9b25a";
+const WHITE = "#fbfaf6";
+const NAVY = "#131c3f";
+
+/** 악보 모양의 음표 하나. 머리 가운데가 (x, y)이고, 그 안에 계이름을 적는다 */
+function drawNote(ctx: CanvasRenderingContext2D, x: number, y: number, value: ChartNote["value"], name: string, failed: boolean) {
+  const color = failed ? "#ff5a6e" : WHITE;
+  const hollow = value === "h" || value === "w";
+  ctx.strokeStyle = ctx.fillStyle = color;
+  ctx.lineCap = "round";
+  ctx.lineWidth = 2.5;
+  if (value !== "w") {
+    const stem = x + 11.5;
+    ctx.beginPath();
+    ctx.moveTo(stem, y - 3);
+    ctx.lineTo(stem, y - 36);
+    ctx.stroke();
+    const flags = value === "16" ? 2 : value === "8" ? 1 : 0;
+    for (let i = 0; i < flags; i++) {
+      const top = y - 36 + i * 8;
+      ctx.beginPath();
+      ctx.moveTo(stem, top);
+      ctx.bezierCurveTo(stem + 1, top + 7, stem + 12, top + 8, stem + 8, top + 20);
+      ctx.bezierCurveTo(stem + 8, top + 13, stem + 3, top + 10, stem, top + 8);
+      ctx.fill();
+    }
+  }
+  ctx.beginPath();
+  ctx.ellipse(x, y, 13, 10, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+  if (hollow) {
+    ctx.beginPath();
+    ctx.ellipse(x, y, 9.5, 7, -0.3, 0, Math.PI * 2);
+    ctx.fillStyle = NAVY;
+    ctx.fill();
+  }
+  ctx.fillStyle = hollow ? color : NAVY;
+  ctx.font = "700 11px 'Gowun Batang', serif";
+  ctx.fillText(name, x, y + 0.5);
+}
 
 type Props = {
   /** 난이도에 따라 고른 악보 */
@@ -21,7 +59,7 @@ type Props = {
   pressed: string | null;
 };
 
-/** 난이도에 맞는 악보의 음표를 7개 레인으로 내려보낸다. 프레임마다 React를 다시 그리지 않고 캔버스에 그린다. */
+/** 난이도에 맞는 악보의 음표를 8개 레인으로 내려보낸다. 프레임마다 React를 다시 그리지 않고 캔버스에 그린다. */
 export function FallingNotes({ chart, time, markOf, preview, pressed }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const latest = useRef({ chart, time, markOf, preview, pressed });
@@ -47,18 +85,20 @@ export function FallingNotes({ chart, time, markOf, preview, pressed }: Props) {
       ctx.textBaseline = "middle";
 
       const line = height - FOOT;
-      KEY_NOTES.forEach((k, i) => {
+      KEY_NOTES.forEach((k) => {
         const lane = laneRect(k.key, width);
         const on = pressed === k.key;
         ctx.fillStyle = on ? "rgb(245 220 147 / 0.24)" : "rgb(255 255 255 / 0.05)";
         ctx.fillRect(lane.x + 1, 0, lane.width - 2, line);
-        ctx.fillStyle = on ? handOf(i) : "rgb(201 162 78 / 0.18)";
+        ctx.fillStyle = on ? GOLD : "rgb(201 162 78 / 0.18)";
         ctx.fillRect(lane.x + 2, line + 4, lane.width - 4, FOOT - 6);
         ctx.fillStyle = on ? "#131c3f" : "#f1e2b8";
         ctx.font = "700 19px 'Cormorant Garamond', serif";
         ctx.fillText(k.key, lane.x + lane.width / 2, line + 16);
         ctx.font = "12px 'Gowun Batang', serif";
         ctx.fillText(k.name, lane.x + lane.width / 2, line + 30);
+        // 높은 도는 계이름 옆에 점을 찍어 낮은 도와 구분한다
+        if (k.key === ";") ctx.fillText("˙", lane.x + lane.width / 2 + 9, line + 28);
       });
       ctx.fillStyle = "#c9a24e";
       ctx.fillRect(0, line - 1, width, 2);
@@ -74,15 +114,9 @@ export function FallingNotes({ chart, time, markOf, preview, pressed }: Props) {
         if (mark === "hit") continue;
         const y = noteY(note.startTime, t, line);
         if (y > line + HEAD) continue;
-        const index = KEY_NOTES.findIndex((k) => k.key === note.key);
         const lane = laneRect(note.key, width);
-        ctx.fillStyle = mark === "fail" ? "#a3213a" : handOf(index);
-        ctx.beginPath();
-        ctx.roundRect(lane.x + 3, y - HEAD / 2, lane.width - 6, HEAD / 2 + 4, 4);
-        ctx.fill();
-        ctx.fillStyle = mark === "fail" ? "#fdfcf9" : "#131c3f";
-        ctx.font = "700 12px 'Gowun Batang', serif";
-        ctx.fillText(KEY_NOTES[index].name, lane.x + lane.width / 2, y - 3);
+        const name = KEY_NOTES.find((k) => k.key === note.key)!.name;
+        drawNote(ctx, lane.x + lane.width / 2 - 2, y, note.value, name, mark === "fail");
       }
     };
     draw();

@@ -145,7 +145,7 @@ describe("내 바이올린", () => {
     expect(player.reachError.R).toBeLessThan(0.005);
   });
 
-  it("일곱 키의 왼손 모양이 모두 다르다", () => {
+  it("여덟 키의 왼손 모양이 모두 다르다", () => {
     const shapes = KEY_NOTES.map((_, i) => {
       const player = mine();
       press(player, i);

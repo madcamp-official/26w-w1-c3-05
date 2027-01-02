@@ -13,7 +13,7 @@ import { type Live, Me, Musician } from "../game/scene/Ensemble";
 import { CONDUCTOR, MY_EYE, OTHER_SEATS, violinSeats } from "../game/scene/layout";
 import { Hall } from "../game/scene/props/Hall";
 import { MOOD_LABEL, moodOf } from "../game/scene/rig/gaze";
-import { KEY_NOTES, keyNoteOf } from "../game/score/keys";
+import { KEY_NOTES, codeOf, keyNoteOf } from "../game/score/keys";
 import { usePerformance } from "../game/usePerformance";
 import "../theme.css";
 import "./ScenePrototype.css";
@@ -149,7 +149,7 @@ export function ScenePrototype() {
       setPressed(note.key);
       press(e.code, Math.max(0, performance.now() - e.timeStamp) / 1000);
     };
-    const up = (e: KeyboardEvent) => setPressed((now) => (e.code === `Key${now}` ? null : now));
+    const up = (e: KeyboardEvent) => setPressed((now) => (now && e.code === codeOf(now) ? null : now));
     const blur = () => setPressed(null);
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
