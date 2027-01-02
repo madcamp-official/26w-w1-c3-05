@@ -17,8 +17,11 @@ export type Board = {
   maxCombo: number;
   counts: Record<Judgment, number>;
   /** 마지막 판정. id가 바뀔 때마다 다시 띄운다 */
-  last: { judgment: Judgment | "EXTRA"; id: number } | null;
+  last: { judgment: Judgment | "EXTRA"; id: number; note: JudgedNote | null } | null;
 };
+
+/** 판정 표시를 붙일 음표. 박자 밖 입력처럼 대상 음표가 없으면 null */
+export type JudgedNote = { noteId: number; key: string };
 
 const EMPTY: Board = { score: 0, combo: 0, maxCombo: 0, counts: { PERFECT: 0, GREAT: 0, GOOD: 0, WRONG: 0, MISS: 0 }, last: null };
 const WRONG_DURATION = 0.3;
@@ -56,9 +59,11 @@ export function usePerformance({ synth, live, setGauge }: Options) {
   }, []);
 
   const report = useCallback(
-    (last: Judgment | "EXTRA") => {
+    (last: Judgment | "EXTRA", index = -1) => {
       const j = judge.current!;
-      setBoard({ score: j.score, combo: j.combo, maxCombo: j.maxCombo, counts: { ...j.counts }, last: { judgment: last, id: ++lastId.current } });
+      const judged = chart[first.current + index];
+      const note = index >= 0 && judged?.key ? { noteId: judged.noteId, key: judged.key } : null;
+      setBoard({ score: j.score, combo: j.combo, maxCombo: j.maxCombo, counts: { ...j.counts }, last: { judgment: last, id: ++lastId.current, note } });
       live.current.gauge = j.gauge;
       setGauge(j.gauge);
     },
@@ -150,7 +155,7 @@ export function usePerformance({ synth, live, setGauge }: Options) {
       setProgress(Math.round(Math.min(1, Math.max(0, t / CHART_LENGTH)) * 100));
       // 눌렀지만 아직 처리되지 않은 키가 MISS에 밀리지 않게 조금 기다린다
       const missed = j.advance(t - INPUT_GRACE) > 0;
-      if (missed) report("MISS");
+      if (missed) report("MISS", j.results.lastIndexOf("MISS"));
       // 게임 오버 때는 over가 소리를 낸다
       if (j.over) over();
       else {
@@ -195,7 +200,7 @@ export function usePerformance({ synth, live, setGauge }: Options) {
         // 조금 일찍 쳤으면 그만큼 더 끌어서 악보의 음이 끝나는 곳까지 닿게 한다
         sound(note.pitch, note.sounds[0].duration + Math.max(0, -hit.offset));
       }
-      report(hit.judgment);
+      report(hit.judgment, hit.judgment === "EXTRA" ? -1 : hit.index);
       if (judge.current!.over) over();
     },
     [synth, chart, live, report, over],
