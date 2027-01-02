@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { COUNT_IN } from "../game/score/backing";
+import type { KeyNote } from "../game/score/keys";
 import { laneRect } from "../game/score/lanes";
 import type { Board } from "../game/usePerformance";
 import { FOOT } from "./FallingNotes";
@@ -10,14 +11,14 @@ const WORDS = { PERFECT: "Perfect", GREAT: "Great", GOOD: "Good", WRONG: "Wrong"
 type Spot = { x: number; y: number };
 
 /** 이펙트가 번질 자리를 판(.sheet) 기준 좌표로 찾는다. 레인 화면은 누른 키의 판정선, 악보 화면은 판정한 음표. 없으면 null */
-function spotOf(panel: Element, { note, pressed }: NonNullable<Board["last"]>): Spot | null {
+function spotOf(panel: Element, { note, pressed }: NonNullable<Board["last"]>, keys: KeyNote[]): Spot | null {
   const origin = panel.getBoundingClientRect();
   const lanes = panel.querySelector<HTMLCanvasElement>("canvas.falling");
   if (lanes) {
     // 놓친 음표처럼 누른 키가 없으면 번지지 않는다
     if (!pressed) return null;
     const box = lanes.getBoundingClientRect();
-    const lane = laneRect(pressed, box.width);
+    const lane = laneRect(pressed, box.width, keys);
     return { x: box.left - origin.left + lane.x + lane.width / 2, y: box.bottom - origin.top - FOOT };
   }
   if (!note) return null;
@@ -40,10 +41,12 @@ type Props = {
   /** 쉬는 마디에서 세는 수. 세는 중이 아니면 null */
   countdown: number | null;
   last: Board["last"];
+  /** 지금 악기의 키 */
+  keys: KeyNote[];
 };
 
 /** 박 세기와 판정 표시. 음표에 잉크가 번지고, 판정 글자는 레인 한가운데(악보 화면에서는 친 음표 위)에 적는다. */
-export function Judgment({ countdown, last }: Props) {
+export function Judgment({ countdown, last, keys }: Props) {
   const layer = useRef<HTMLDivElement>(null);
   const [spot, setSpot] = useState<Spot | null>(null);
 
@@ -51,9 +54,9 @@ export function Judgment({ countdown, last }: Props) {
 
   useLayoutEffect(() => {
     const panel = layer.current?.parentElement;
-    setSpot(panel && last ? spotOf(panel, last) : null);
+    setSpot(panel && last ? spotOf(panel, last, keys) : null);
     setCenter(panel ? laneCenter(panel) : null);
-  }, [last]);
+  }, [last, keys]);
 
   return (
     <div ref={layer} className="marks" aria-live="polite">

@@ -1,12 +1,13 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import type { Mark } from "../components/ScoreSheet";
-import type { ViolinSynth } from "./audio/violinSynth";
+import type { Touch, ViolinSynth } from "./audio/violinSynth";
 import { Judge } from "./judgment/judge";
+import { INSTRUMENTS, type Instrument } from "./instruments";
 import { type Difficulty, type Feat, type Judgment, type JudgmentEvent, RULES, START_GAUGE } from "./judgment/rules";
 import type { Live } from "./scene/Ensemble";
-import { fingeringOf } from "./scene/rig/bowing";
+import { type Fingering, fingeringOf } from "./scene/rig/bowing";
 import { COUNT_IN, countIn } from "./score/backing";
-import { BAR_COUNT, BEAT, CHART_LENGTH, autoNotesOf, chartOf } from "./score/canonInC";
+import { BAR_COUNT, BEAT, CHART_LENGTH } from "./score/canonInC";
 import { FREE_DURATION, keyNoteOf } from "./score/keys";
 import type { NoteKey } from "./score/types";
 
@@ -39,6 +40,7 @@ const MIN_HAND_OFF = 0.15;
 const LEGATO_HOLD = 0.2;
 
 type Options = {
+  instrument: Instrument;
   synth: ViolinSynth;
   live: RefObject<Live>;
   setGauge: (gauge: number) => void;
@@ -47,9 +49,10 @@ type Options = {
 };
 
 /** 공연 한 번의 흐름: 반주 시작, 키 입력 판정, 일시정지, 종료. */
-export function usePerformance({ synth, live, setGauge, practice = false }: Options) {
+export function usePerformance({ instrument, synth, live, setGauge, practice = false }: Options) {
   const [status, setStatus] = useState<Status>("idle");
   const [level, setLevel] = useState<Difficulty>("normal");
+  const { keys, chartOf, autoNotesOf } = INSTRUMENTS[instrument];
   const chart = chartOf(level);
   const [board, setBoard] = useState<Board>(EMPTY);
   const [countdown, setCountdown] = useState<number | null>(null);
@@ -90,6 +93,7 @@ export function usePerformance({ synth, live, setGauge, practice = false }: Opti
     setProgress(0);
     live.current.gauge = START_GAUGE;
     live.current.manual = null;
+    live.current.hits = [];
     setGauge(START_GAUGE);
   }, [live, setGauge]);
 
@@ -105,6 +109,15 @@ export function usePerformance({ synth, live, setGauge, practice = false }: Opti
   useEffect(() => {
     if (judge.current) judge.current.floor = endless ? 1 : 0;
   }, [endless]);
+
+  // 악기를 바꾸면 듣던 것을 멈추고 처음 상태로 돌아간다
+  const current = useRef(instrument);
+  useEffect(() => {
+    synth.instrument = instrument;
+    if (current.current === instrument) return;
+    current.current = instrument;
+    stop();
+  }, [synth, instrument, stop]);
 
   // 합주 녹음을 미리 받아 둔다
   useEffect(() => {
@@ -128,14 +141,14 @@ export function usePerformance({ synth, live, setGauge, practice = false }: Opti
     setFailed(false);
     change("playing");
     synth.accompany(countIn, COUNT_IN * BEAT + 0.15, from, autoNotesOf(level)).catch(unplayable);
-  }, [synth, chart, level, endless, fromBar, from, reset, change, unplayable]);
+  }, [synth, chart, autoNotesOf, level, endless, fromBar, from, reset, change, unplayable]);
 
   const listen = useCallback(() => {
     reset();
     setFailed(false);
     change("listening");
     synth.start(chart, CHART_LENGTH, () => change("idle"), from, autoNotesOf(level)).catch(unplayable);
-  }, [synth, chart, level, from, reset, change, unplayable]);
+  }, [synth, chart, autoNotesOf, level, from, reset, change, unplayable]);
 
   const pause = useCallback(() => {
     if (state.current !== "playing") return;
@@ -189,11 +202,20 @@ export function usePerformance({ synth, live, setGauge, practice = false }: Opti
   /** 연주 키를 한 번 쳤다. delay는 키를 누른 뒤 처리하기까지 흐른 시간(초) */
   const press = useCallback(
     (code: string, delay: number) => {
-      const key = keyNoteOf(code);
+      const key = keyNoteOf(code, keys);
       if (!key || state.current === "paused" || live.current.gauge <= 0) return;
-      const sound = (pitch: string, duration: number, fingering = fingeringOf(pitch), hold = 0) => {
-        live.current.manual = { fingering, at: live.current.clock, duration };
-        void synth.tap(pitch, duration, hold);
+      /** 내 손 움직임 */
+      const move = (pitch: string, duration: number, fingering?: Fingering, roll = false) => {
+        const at = live.current.clock;
+        if (instrument === "violin") live.current.manual = { fingering: fingering ?? fingeringOf(pitch), at, duration };
+        else {
+          const drum = keys.findIndex((k) => k.pitch === pitch);
+          live.current.hits = Object.assign([...live.current.hits], { [drum]: { drum, at, duration, roll } });
+        }
+      };
+      const sound = (pitch: string, duration: number, fingering?: Fingering, touch?: Touch) => {
+        move(pitch, duration, fingering, touch?.roll !== undefined);
+        void synth.tap(pitch, duration, touch);
       };
       const heard = synth.heard;
       const j = state.current === "playing" && heard !== null ? judge.current : null;
@@ -213,7 +235,7 @@ export function usePerformance({ synth, live, setGauge, practice = false }: Opti
         return;
       }
       if (hit.judgment === "WRONG" || hit.judgment === "EXTRA") {
-        live.current.manual = { fingering: key.fingering, at: live.current.clock, duration: WRONG_DURATION };
+        move(key.pitch, WRONG_DURATION, key.fingering);
         live.current.glanceUntil = live.current.clock + 1.6;
         if (hit.judgment === "WRONG") synth.sour(key.pitch).catch(console.error);
         else void synth.squeak();
@@ -224,13 +246,13 @@ export function usePerformance({ synth, live, setGauge, practice = false }: Opti
         // 뒤 음을 대신 내주는 자리면 그 음이 시작하는 순간까지 끌어 빈틈 없이 넘긴다
         const handOff = written < note.duration ? note.startTime + written - synth.now! : null;
         // 아니면, 조금 일찍 쳤을 때 그만큼 더 끌어서 악보의 음이 끝나는 곳까지 닿게 한다
-        if (handOff === null) sound(note.pitch, written + Math.max(0, -hit.offset), undefined, LEGATO_HOLD);
+        if (handOff === null) sound(note.pitch, written + Math.max(0, -hit.offset), undefined, { level: note.level, roll: note.roll, hold: LEGATO_HOLD });
         else sound(note.pitch, Math.max(MIN_HAND_OFF, handOff + OVERLAP));
       }
       report(hit.judgment, hit.judgment === "EXTRA" ? -1 : hit.index, key.key);
       if (judge.current!.over) over();
     },
-    [synth, chart, live, report, over],
+    [synth, instrument, keys, chart, live, report, over],
   );
 
   /** 악보에서 음표를 칠할 색 */

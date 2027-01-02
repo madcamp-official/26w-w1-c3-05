@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Articulation, Barline, Beam, Formatter, Modifier, Renderer, Stave, StaveHairpin, StaveNote, Voice } from "vexflow/bravura";
+import { Articulation, Barline, Beam, Formatter, Modifier, Renderer, Stave, StaveHairpin, StaveNote, Tremolo, Voice } from "vexflow/bravura";
 import { COUNT_IN } from "../game/score/backing";
 import { BEAT, type ChartNote, DOUBLE_BAR_AFTER, DYNAMICS, HAIRPINS, LINES } from "../game/score/canonInC";
 
@@ -19,7 +19,12 @@ type Drawn = {
   cursor: SVGLineElement;
 };
 
-const toStaveNote = (n: ChartNote) => new StaveNote({ keys: [`${n.pitch[0].toLowerCase()}/${n.pitch[1]}`], duration: n.value, autoStem: true });
+type Clef = "treble" | "bass";
+
+function toStaveNote(n: ChartNote, clef: Clef) {
+  const note = new StaveNote({ keys: [`${n.pitch[0].toLowerCase()}/${n.pitch[1]}`], duration: n.value, clef, autoStem: true });
+  return n.roll ? note.addModifier(new Tremolo(3)) : note;
+}
 
 const isBeamed = (n: ChartNote) => n.value === "8" || n.value === "16";
 
@@ -42,7 +47,7 @@ function svgElement<K extends keyof SVGElementTagNameMap>(svg: SVGSVGElement, ta
   return el;
 }
 
-function drawLine(root: HTMLDivElement, chart: ChartNote[], [first, last]: [number, number], glyphs: (SVGElement | undefined)[]): Drawn {
+function drawLine(root: HTMLDivElement, chart: ChartNote[], clef: Clef, [first, last]: [number, number], glyphs: (SVGElement | undefined)[]): Drawn {
   const renderer = new Renderer(root, Renderer.Backends.SVG);
   renderer.resize(WIDTH, HEIGHT);
   const ctx = renderer.getContext();
@@ -70,7 +75,7 @@ function drawLine(root: HTMLDivElement, chart: ChartNote[], [first, last]: [numb
     const stave = new Stave(x, 0, REST_WEIGHT * unit + head);
     x += stave.getWidth();
     stave.setBegBarType(Barline.type.NONE);
-    stave.addClef("treble").addTimeSignature("4/4");
+    stave.addClef(clef).addTimeSignature("4/4");
     stave.setContext(ctx).draw();
     const rest = new StaveNote({ keys: ["d/5"], duration: "wr", alignCenter: true });
     const voice = new Voice({ numBeats: 4, beatValue: 4 }).addTickables([rest]);
@@ -84,12 +89,12 @@ function drawLine(root: HTMLDivElement, chart: ChartNote[], [first, last]: [numb
     const stave = new Stave(x, 0, width);
     x += width;
     stave.setBegBarType(Barline.type.NONE);
-    if (i === 0 && !lead) stave.addClef("treble");
+    if (i === 0 && !lead) stave.addClef(clef);
     if (measure === LINES[LINES.length - 1][1]) stave.setEndBarType(Barline.type.END);
     else if (DOUBLE_BAR_AFTER.includes(measure)) stave.setEndBarType(Barline.type.DOUBLE);
     stave.setContext(ctx).draw();
 
-    const notes = bar.map(toStaveNote);
+    const notes = bar.map((n) => toStaveNote(n, clef));
     if (bar[0].value === "w") notes[0].addModifier(new Articulation("a@a").setPosition(Modifier.Position.ABOVE));
     const beams = beamGroups(bar, notes).map((g) => new Beam(g, true));
     const voice = new Voice({ numBeats: 4, beatValue: 4 }).addTickables(notes);
@@ -146,6 +151,7 @@ const xAt = (anchors: Drawn["anchors"], t: number) => {
 };
 
 type Props = {
+  clef: Clef;
   /** 난이도에 따라 고른 악보 */
   chart: ChartNote[];
   /** 지금 악보 시각(초). 연주 중이 아니면 null */
@@ -157,7 +163,7 @@ type Props = {
 };
 
 /** 두 줄 악보. 지금 줄과 다음 줄을 보여주고 판정선이 따라간다. 프레임마다 React를 다시 그리지 않는다. */
-export function ScoreSheet({ chart, time, markOf, hints, preview }: Props) {
+export function ScoreSheet({ clef, chart, time, markOf, hints, preview }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const latest = useRef({ time, markOf, preview });
   latest.current = { time, markOf, preview };
@@ -175,7 +181,7 @@ export function ScoreSheet({ chart, time, markOf, hints, preview }: Props) {
         const glyphs: (SVGElement | undefined)[] = [];
         const lines = LINES.map((range) => {
           const root = el.appendChild(document.createElement("div"));
-          return drawLine(root, chart, range, glyphs);
+          return drawLine(root, chart, clef, range, glyphs);
         });
         const marks: Mark[] = chart.map(() => null);
         const tick = () => {
@@ -213,7 +219,7 @@ export function ScoreSheet({ chart, time, markOf, hints, preview }: Props) {
       gone = true;
       cancelAnimationFrame(frame);
     };
-  }, [chart]);
+  }, [chart, clef]);
 
   return (
     <>

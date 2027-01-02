@@ -1,14 +1,15 @@
 import type { Fingering } from "../scene/rig/bowing";
 import type { NoteKey } from "./types";
 
-export type KeyNote = { key: NoteKey; name: string; pitch: string; fingering: Fingering };
+/** 키 하나가 내는 음. fingering은 바이올린에만 있다 */
+export type KeyNote = { key: NoteKey; name: string; pitch: string; fingering?: Fingering };
 
 /**
  * 악보 없이 키를 눌렀을 때 내는 음. 악보에 맞춰 C장조 도부터 높은 도까지다.
  * 연주 중에는 이 음이 아니라 악보에 적힌 옥타브의 음이 난다.
  * 라는 개방현으로도 낼 수 있지만, 키마다 손 모양이 모두 달라 보이도록 새끼손가락으로 짚는다.
  */
-export const KEY_NOTES: KeyNote[] = [
+export const KEY_NOTES: (KeyNote & { fingering: Fingering })[] = [
   { key: "A", name: "도", pitch: "C4", fingering: { string: 0, finger: 3 } },
   { key: "S", name: "레", pitch: "D4", fingering: { string: 1, finger: 0 } },
   { key: "D", name: "미", pitch: "E4", fingering: { string: 1, finger: 1 } },
@@ -35,4 +36,4 @@ export const keyOfPitch = (pitch: string): NoteKey | null => {
 export const codeOf = (key: string) => (key === ";" ? "Semicolon" : `Key${key}`);
 
 /** KeyboardEvent.code로 찾는다. 한글 입력 상태에서도 같은 키로 인식해야 한다. */
-export const keyNoteOf = (code: string) => KEY_NOTES.find((n) => code === codeOf(n.key)) ?? null;
+export const keyNoteOf = (code: string, keys: KeyNote[] = KEY_NOTES) => keys.find((n) => code === codeOf(n.key)) ?? null;

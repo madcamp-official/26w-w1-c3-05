@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { ChartNote } from "../game/score/canonInC";
-import { KEY_NOTES } from "../game/score/keys";
+import type { KeyNote } from "../game/score/keys";
 import { APPROACH, laneRect, noteY } from "../game/score/lanes";
 import type { Mark } from "./ScoreSheet";
 
@@ -10,11 +10,11 @@ const GOLD = "#d9b25a";
 const WHITE = "#fbfaf6";
 const NAVY = "#131c3f";
 
-/** 왼손(A S D F)은 금색, 오른손(J K L ;)은 흰색 */
+/** 왼손(F까지)은 금색, 오른손(J부터)은 흰색 */
 const colorOf = (key: string) => ("ASDF".includes(key) ? GOLD : WHITE);
 
 /** 악보 모양의 음표 하나. 머리 가운데가 (x, y)이고, 그 안에 계이름을 적는다 */
-function drawNote(ctx: CanvasRenderingContext2D, x: number, y: number, value: ChartNote["value"], name: string, hand: string, failed: boolean) {
+function drawNote(ctx: CanvasRenderingContext2D, x: number, y: number, value: ChartNote["value"], name: string, hand: string, failed: boolean, roll = false) {
   const color = failed ? "#ff5a6e" : hand;
   const hollow = value === "h" || value === "w";
   ctx.strokeStyle = ctx.fillStyle = color;
@@ -36,6 +36,14 @@ function drawNote(ctx: CanvasRenderingContext2D, x: number, y: number, value: Ch
       ctx.fill();
     }
   }
+  // 롤은 악보처럼 기둥(온음표는 머리 위)에 빗금 세 줄을 긋는다
+  for (let i = 0; roll && i < 3; i++) {
+    const at = value === "w" ? { x, y: y - 17 - i * 6 } : { x: x + 11.5, y: y - 16 - i * 7 };
+    ctx.beginPath();
+    ctx.moveTo(at.x - 7, at.y + 2.5);
+    ctx.lineTo(at.x + 7, at.y - 2.5);
+    ctx.stroke();
+  }
   ctx.beginPath();
   ctx.ellipse(x, y, 13, 10, -0.3, 0, Math.PI * 2);
   ctx.fill();
@@ -51,6 +59,8 @@ function drawNote(ctx: CanvasRenderingContext2D, x: number, y: number, value: Ch
 }
 
 type Props = {
+  /** 지금 악기의 키. 왼쪽 레인부터 */
+  keys: KeyNote[];
   /** 난이도에 따라 고른 악보 */
   chart: ChartNote[];
   /** 지금 악보 시각(초). 연주 중이 아니면 null */
@@ -62,11 +72,11 @@ type Props = {
   pressed: string | null;
 };
 
-/** 난이도에 맞는 악보의 음표를 8개 레인으로 내려보낸다. 프레임마다 React를 다시 그리지 않고 캔버스에 그린다. */
-export function FallingNotes({ chart, time, markOf, preview, pressed }: Props) {
+/** 난이도에 맞는 악보의 음표를 키마다 하나인 레인으로 내려보낸다. 프레임마다 React를 다시 그리지 않고 캔버스에 그린다. */
+export function FallingNotes({ keys, chart, time, markOf, preview, pressed }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const latest = useRef({ chart, time, markOf, preview, pressed });
-  latest.current = { chart, time, markOf, preview, pressed };
+  const latest = useRef({ keys, chart, time, markOf, preview, pressed });
+  latest.current = { keys, chart, time, markOf, preview, pressed };
 
   useEffect(() => {
     const el = canvas.current!;
@@ -74,7 +84,7 @@ export function FallingNotes({ chart, time, markOf, preview, pressed }: Props) {
     let frame = 0;
     const draw = () => {
       frame = requestAnimationFrame(draw);
-      const { chart, time, markOf, preview, pressed } = latest.current;
+      const { keys, chart, time, markOf, preview, pressed } = latest.current;
       const width = el.clientWidth;
       const height = el.clientHeight;
       const ratio = window.devicePixelRatio || 1;
@@ -88,8 +98,8 @@ export function FallingNotes({ chart, time, markOf, preview, pressed }: Props) {
       ctx.textBaseline = "middle";
 
       const line = height - FOOT;
-      KEY_NOTES.forEach((k) => {
-        const lane = laneRect(k.key, width);
+      keys.forEach((k) => {
+        const lane = laneRect(k.key, width, keys);
         const on = pressed === k.key;
         ctx.fillStyle = on ? "rgb(245 220 147 / 0.24)" : "rgb(255 255 255 / 0.05)";
         ctx.fillRect(lane.x + 1, 0, lane.width - 2, line);
@@ -117,9 +127,11 @@ export function FallingNotes({ chart, time, markOf, preview, pressed }: Props) {
         if (mark === "hit") continue;
         const y = noteY(note.startTime, t, line);
         if (y > line + HEAD) continue;
-        const lane = laneRect(note.key, width);
-        const name = KEY_NOTES.find((k) => k.key === note.key)!.name;
-        drawNote(ctx, lane.x + lane.width / 2 - 2, y, note.value, name, colorOf(note.key), mark === "fail");
+        const key = keys.find((k) => k.key === note.key);
+        // 악기를 바꾼 직후 한 프레임은 키와 악보가 어긋날 수 있다
+        if (!key) continue;
+        const lane = laneRect(key.key, width, keys);
+        drawNote(ctx, lane.x + lane.width / 2 - 2, y, note.value, key.name, colorOf(key.key), mark === "fail", note.roll !== undefined);
       }
     };
     draw();

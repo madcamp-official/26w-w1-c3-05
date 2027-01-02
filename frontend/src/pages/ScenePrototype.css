@@ -117,7 +117,7 @@ body {
   color: var(--cream);
   font-size: 12px;
 }
-.keys li:nth-child(5) {
+.keys .right {
   margin-left: 40px;
 }
 .keys b {
