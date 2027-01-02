@@ -17,6 +17,10 @@ const AUTO_GAIN = 0.7;
  */
 const AUTO_HOLD = 0.15;
 const AUTO_MIN = 0.15;
+/** 앞 음이 울리는 중에 다음 음을 치면 이 시간(초)에 걸쳐 겹쳐 넘긴다. 아니면 ATTACK으로 또렷하게 시작한다 */
+const LEGATO_ATTACK = 0.025;
+const LEGATO_RELEASE = 0.018;
+const ATTACK = 0.012;
 /** 틀린 키를 쳤을 때. 그 키의 음과 살짝 어긋난 음을 짧게 겹쳐 거슬리게 만든다. 반음 단위와 크기 */
 const SOUR = [
   { shift: -0.35, gain: 0.7 },
@@ -54,6 +58,8 @@ export class ViolinSynth {
   private session = 0;
   private tapToken = 0;
   private tapped: GainNode | null = null;
+  /** 친 음이 줄어들기 시작하는 오디오 시각 */
+  private tappedUntil = 0;
   /** 연주 중에 대신 내려고 예약한 음. at은 시작하는 오디오 시각 */
   private autos: { gain: GainNode; at: number }[] = [];
   /** 자동 연주와 합주의 음량을 한꺼번에 바꾸는 노드. 이미 예약한 소리에도 바로 적용된다 */
@@ -182,21 +188,27 @@ export class ViolinSynth {
     this.playing.forEach((o) => o.stop());
     this.playing.clear();
     this.autos = [];
+    this.tappedUntil = 0;
     this.origin = null;
     if (this.ctx?.state === "suspended") void this.ctx.resume();
   }
 
-  /** 키를 한 번 쳐서 내는 음. 길이는 악보가 정한다. 앞 음이 남아 있으면 끊고 바로 넘어간다. */
-  async tap(pitch: string, duration: number) {
+  /**
+   * 키를 한 번 쳐서 내는 음. 길이는 악보가 정한다. 앞 음이 남아 있으면 겹치며 바로 넘어간다.
+   * hold초는 악보보다 더 끄는 시간으로, 다음 음을 조금 늦게 쳐도 끊겨 들리지 않게 한다.
+   */
+  async tap(pitch: string, duration: number, hold = 0) {
     const { ctx } = this.ensure();
     const token = ++this.tapToken;
     const [tracks] = await Promise.all([this.load(), ctx.state === "running" ? null : ctx.resume()]);
     if (token !== this.tapToken) return;
     const t = ctx.currentTime;
+    const legato = t < this.tappedUntil;
     this.tapped?.gain.cancelScheduledValues(t);
-    this.tapped?.gain.setTargetAtTime(0, t, 0.012);
+    this.tapped?.gain.setTargetAtTime(0, t, legato ? LEGATO_RELEASE : 0.012);
     this.cutAutos(t);
-    this.tapped = this.note(tracks, pitch, t, duration);
+    this.tapped = this.note(tracks, pitch, t, duration + hold, { attack: legato ? LEGATO_ATTACK : ATTACK });
+    this.tappedUntil = t + duration + hold;
   }
 
   /** 다른 키를 쳤을 때의 삑사리. 친 음이 들리되 음정이 어긋난다 */
@@ -211,6 +223,7 @@ export class ViolinSynth {
     this.cutAutos(t);
     const voices = SOUR.map((v) => this.note(tracks, pitch, t, SOUR_LENGTH, v));
     this.tapped = voices[0];
+    this.tappedUntil = t + SOUR_LENGTH;
     // 다음 음을 치면 어긋난 쪽도 끊겨야 해서 스스로 짧게 끝나게 둔다
   }
 
@@ -275,7 +288,7 @@ export class ViolinSynth {
   }
 
   /** 바이올린 녹음에서 음 하나를 at부터 duration초 동안 낸다 */
-  private note(tracks: Tracks, pitch: string, at: number, duration: number, { shift = 0, bend = 0, gain: level = 1, out = undefined as AudioNode | undefined } = {}) {
+  private note(tracks: Tracks, pitch: string, at: number, duration: number, { shift = 0, bend = 0, gain: level = 1, attack = ATTACK, out = undefined as AudioNode | undefined } = {}) {
     const { ctx, master } = this.ensure();
     const { gain: volume, vibrato: addVibrato } = SOUNDS[this.sound];
     const sample = sampleOf(this.sound, pitch);
@@ -294,7 +307,7 @@ export class ViolinSynth {
     vibrato.connect(depth).connect(source.playbackRate);
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, at);
-    gain.gain.linearRampToValueAtTime(volume * level, at + 0.012); // 치는 순간이 또렷해야 박자가 느껴진다
+    gain.gain.linearRampToValueAtTime(volume * level, at + attack); // 치는 순간이 또렷해야 박자가 느껴진다
     // 음 길이가 다 될 때까지 같은 크기로 끌고 그 뒤에 줄인다. 일찍 줄이면 다음 음까지 빈틈이 생긴다
     gain.gain.setTargetAtTime(0, at + duration, RELEASE);
     source.connect(gain).connect(out ?? master);
