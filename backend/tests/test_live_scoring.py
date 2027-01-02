@@ -53,7 +53,7 @@ def test_metadata_isolation(metadata):
 
 @pytest.mark.parametrize("change", [
     {"chart_id": " "}, {"play_id": "invalid"}, {"judgments": []},
-    {"judgments": ["EXTRA"]}, {"judgments": ["perfect"]}, {"judgments": [1]},
+    {"judgments": ["perfect"]}, {"judgments": [1]},
     {"chart": {}}, {"total_notes": 1}, {"score": 100}, {"extra_hits": 1},
 ])
 def test_invalid_fields(change):
@@ -72,7 +72,7 @@ def test_invalid_run(metadata, change):
 
 
 def test_early_game_over(metadata):
-    play = LivePlay(**data(judgments=["PERFECT"] + ["MISS"] * 8))
+    play = LivePlay(**data(judgments=["PERFECT"] + ["MISS"] * 8 + ["EXTRA"] * 16))
     result = score_live_play(play, ChartCatalog([metadata]))
     assert result.result == "GAME_OVER" and result.final_gauge == 0
     assert result.score == 10_000 and result.accuracy == 10
@@ -80,14 +80,14 @@ def test_early_game_over(metadata):
 
 
 def test_last_note_game_over(metadata):
-    play = LivePlay(**data(judgments=["GOOD"] * 3 + ["MISS"] * 7))
+    play = LivePlay(**data(judgments=["GOOD"] * 3 + ["EXTRA"] * 19 + ["MISS"] * 7))
     result = score_live_play(play, ChartCatalog([metadata]))
     assert result.result == "GAME_OVER"
     assert result.judged_count == result.total_notes
 
 
 def test_gauge_capped_before_loss(metadata):
-    metadata.total_notes = 21
-    play = LivePlay(**data(judgments=["PERFECT"] * 20 + ["WRONG"]))
+    metadata.total_notes = 41
+    play = LivePlay(**data(judgments=["PERFECT"] * 40 + ["WRONG"]))
     result = score_live_play(play, ChartCatalog([metadata]))
-    assert result.final_gauge == 92 and result.max_combo == 20
+    assert result.final_gauge == 95 and result.max_combo == 40

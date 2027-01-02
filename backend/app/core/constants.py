@@ -1,6 +1,7 @@
 """Shared enum-like values defined by docs/api/API_SPEC.md."""
 
 from enum import StrEnum
+from typing import Literal
 
 
 class Instrument(StrEnum):
@@ -22,6 +23,9 @@ class Judgment(StrEnum):
     GOOD = "GOOD"
     WRONG = "WRONG"
     MISS = "MISS"
+
+
+JudgmentEvent = Judgment | Literal["EXTRA"]
 
 
 class Mode(StrEnum):

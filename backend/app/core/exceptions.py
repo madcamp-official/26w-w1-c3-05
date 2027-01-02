@@ -61,6 +61,10 @@ def register_exception_handlers(app: FastAPI) -> None:
                 "닉네임은 한글, 영문, 숫자, 밑줄로 2~12자까지 입력해 주세요."
             )
             field = "nickname"
+        elif any("invalid_login_id" in str(e.get("ctx", {}).get("error", "")) for e in errors):
+            status_code, code, message, field = 422, "INVALID_LOGIN_ID", "로그인 ID 형식을 확인해 주세요.", "login_id"
+        elif any("invalid_password" in str(e.get("ctx", {}).get("error", "")) for e in errors):
+            status_code, code, message, field = 422, "INVALID_PASSWORD", "비밀번호는 8~64자입니다.", "password"
         elif any(error.get("type") == "json_invalid" for error in errors):
             status_code = 400
             code = "INVALID_JSON"

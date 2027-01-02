@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import BACKEND_ROOT
 from app.db.database import build_engine
-from app.models import PlayRecord, User
+from app.models import PlayRecord, User, LoginSession, Song, Chart
 
 
 @pytest.fixture
@@ -32,13 +32,17 @@ def database(tmp_path, monkeypatch):
 @pytest.fixture
 def db(database):
     with Session(database[0]) as session:
+        session.add(Song(id="test", title="Test", composer="Test", bpm=120, duration_ms=10000))
+        session.flush()
+        session.add(Chart(id="test-normal-v1", song_id="test", instrument="violin", difficulty="normal", version=1, total_notes=10, file_path="scores/test.json"))
+        session.commit()
         yield session
 
 
 def make_record(user_id, **changes):
     data = dict(
         user_id=user_id, play_id=uuid4(), chart_id="test-normal-v1",
-        instrument="violin", difficulty="normal", score=81_000, max_combo=7,
+        score=81_000, max_combo=7,
         perfect_count=6, great_count=2, good_count=1, wrong_count=1,
         miss_count=0, remaining_gauge=76, is_cleared=True,
         progress=100.0,
@@ -50,7 +54,8 @@ def make_record(user_id, **changes):
 
 
 def add_user(db, token="hash-a"):
-    user = User(nickname="연우", token_hash=token)
+    user = User(nickname=uuid4().hex[:12])
+    db.add(LoginSession(user=user, token_hash=token))
     db.add(user)
     db.flush()
     return user
@@ -63,7 +68,7 @@ def test_migration_round_trip(database):
     assert not inspect(engine).has_table("users")
     assert not inspect(engine).has_table("play_records")
     command.upgrade(config, "head")
-    assert {"ix_history", "ix_rank", "ix_instrument_rank"} <= {
+    assert {"ix_history", "ix_records_chart"} <= {
         i["name"] for i in inspect(engine).get_indexes("play_records")
     }
 
@@ -120,7 +125,7 @@ def test_game_over(db):
 
 
 @pytest.mark.parametrize("invalid", [
-    {"difficulty": "unknown"}, {"instrument": "drum"}, {"score": -1},
+    {"chart_id": "unknown"}, {"extra_hits": -1}, {"score": -1},
     {"score": 100001}, {"remaining_gauge": 0},
     {"remaining_gauge": 101}, {"is_cleared": False}, {"progress": None},
     {"max_combo": 11}, {"miss_count": -1},
@@ -136,9 +141,9 @@ def test_migrate_existing_record(database):
 
     engine, config = database
     command.downgrade(config, "0001")
-    with Session(engine) as session:
-        user_id = add_user(session).id
-        session.commit()
+    user_id = uuid4()
+    with engine.begin() as conn:
+        conn.exec_driver_sql("INSERT INTO users (id,nickname,token_hash,created_at) VALUES (?,?,?,CURRENT_TIMESTAMP)", (user_id.hex,"legacy","hash"))
     with engine.begin() as conn:
         conn.exec_driver_sql("""
             INSERT INTO play_records (
@@ -152,10 +157,10 @@ def test_migrate_existing_record(database):
               json.dumps(["GOOD", "EXTRA", "GREAT", "PERFECT"])))
     command.upgrade(config, "0002")
     assert "extra_hits" not in {c["name"] for c in inspect(engine).get_columns("play_records")}
-    with Session(engine) as session:
-        record = session.scalars(select(PlayRecord)).one()
-        assert record.user_id == user_id
-        assert record.judgments == ["GOOD", "GREAT", "PERFECT"]
+    with engine.connect() as conn:
+        record = conn.exec_driver_sql("SELECT user_id, judgments, score FROM play_records").one()
+        assert record.user_id == user_id.hex
+        assert json.loads(record.judgments) == ["GOOD", "GREAT", "PERFECT"]
         assert record.score == 230
     # The chart's note count is unknown, so 0003 must not guess a new score.
     with pytest.raises(ValueError, match="must be empty"):
@@ -166,3 +171,45 @@ def test_migrate_existing_record(database):
     command.downgrade(config, "0001")
     with engine.connect() as conn:
         assert conn.exec_driver_sql("SELECT score, extra_hits FROM play_records").one() == (76667, 0)
+
+
+def test_upgrade_0004_preserves_legacy_and_fails_closed(database, monkeypatch, tmp_path):
+    import json
+    engine, config = database
+    command.downgrade(config, "0003")
+    user_id, other_id, record_id, play_id = (uuid4().hex for _ in range(4))
+    with engine.begin() as conn:
+        for uid, token in [(user_id, "legacy1"), (other_id, "legacy2")]:
+            conn.exec_driver_sql("INSERT INTO users (id,nickname,token_hash,created_at) VALUES (?,?,?,?)",
+                                 (uid,"Same",token,"2027-01-01 00:00:00"))
+        conn.exec_driver_sql("""
+            INSERT INTO play_records (id,user_id,play_id,chart_id,instrument,difficulty,score,max_combo,
+            perfect_count,great_count,good_count,wrong_count,miss_count,remaining_gauge,is_cleared,progress,
+            played_at,judgments,best_snapshot)
+            VALUES (?,?,?,'legacy','violin','normal',100000,2,2,0,0,0,0,72,1,100,
+                    '2027-01-01 00:00:00','["PERFECT","PERFECT"]','{}')
+        """, (record_id,user_id,play_id))
+    monkeypatch.delenv("CHART_CATALOG_PATH", raising=False)
+    with pytest.raises(ValueError, match="requires registered metadata"):
+        command.upgrade(config, "head")
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0003"
+        assert conn.exec_driver_sql("SELECT score FROM play_records").scalar() == 100000
+    path = tmp_path / "catalog.json"
+    song = dict(id="test",title="Test",composer="Test",bpm=120,duration_ms=10000)
+    chart = dict(id="legacy",song_id="test",instrument="violin",difficulty="normal",version=1,total_notes=3,file_path="scores/test.json")
+    path.write_text(json.dumps({"songs":[song],"charts":[chart]}))
+    monkeypatch.setenv("CHART_CATALOG_PATH",str(path))
+    with pytest.raises(ValueError, match="note count mismatch"):
+        command.upgrade(config, "head")
+    path.write_text(json.dumps({"songs":[song],"charts":[chart | {"total_notes":2}]}))
+    command.upgrade(config, "head")
+    command.check(config)
+    with engine.connect() as conn:
+        assert set(conn.exec_driver_sql("SELECT nickname FROM users").scalars()) == {"Same","Same_2"}
+        assert dict(conn.exec_driver_sql("SELECT user_id,token_hash FROM sessions").all()) == {user_id:"legacy1",other_id:"legacy2"}
+        assert conn.exec_driver_sql("SELECT id,user_id,play_id,score,accuracy,extra_hits FROM play_records").one() == (record_id,user_id,play_id,100000,100,0)
+        assert conn.exec_driver_sql("SELECT best_record_id,best_score,best_combo,is_max_combo,is_perfect_play FROM best_records").one() == (record_id,100000,2,0,0)
+        assert conn.exec_driver_sql("PRAGMA foreign_key_check").all() == []
+    with pytest.raises(ValueError, match="would lose"):
+        command.downgrade(config, "0003")
